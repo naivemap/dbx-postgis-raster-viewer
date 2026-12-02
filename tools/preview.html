@@ -13,11 +13,12 @@
   <body>
     <!--
       Standalone harness：伪造 window.parent.__dbxBridge（ui/lib/host.mjs 的回退路径），
-      在无 DBX 的环境下驱动 result-view 工作台全链路（解码 / 影像 / 像元值表 / 统计）。
+      在无 DBX 的环境下驱动 result-view 工作台全链路（解码 / 影像 / 像元值表 / 直方图 / 统计）。
+      需先构建 ui/（pnpm run build:watch 或 vite build），并以静态服务器托管仓库根目录后访问本页。
 
       Query string:
         ?size=tiny|small|large|user    栅格尺寸（user = 201×301，真实卡顿场景）
-        ?bands=1|3                     波段数
+        ?bands=1|3                     各行的波段数（第 2 行固定为 3 波段，用于对比多波段统计）
         &rows=N                        合成多少行栅格
     -->
     <iframe id="frame"></iframe>
