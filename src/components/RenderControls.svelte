@@ -15,6 +15,7 @@
     ramp = $bindable("gray"),
     stretch = $bindable("minmax"),
     invalidValues = $bindable(""),
+    customRange = null,
   } = $props();
 
   /** 色带色块行：预设键 → i18n 标签键。 */
@@ -40,7 +41,7 @@
   const rangeLabels = $derived.by(() => {
     const bandData = raster?.bands?.[band];
     if (!bandData) return null;
-    const { min, max } = stretchRange(bandData, stretch, parseInvalidValues(invalidValues));
+    const { min, max } = stretchRange(bandData, stretch, parseInvalidValues(invalidValues), customRange);
     return [fmt(min), fmt(max)];
   });
 
@@ -94,6 +95,9 @@
     <select value={stretch} onchange={(e) => (stretch = e.target.value)}>
       <option value="minmax">{tr("stretchMinMax")}</option>
       <option value="p2p98">{tr("stretchPercent")}</option>
+      {#if customRange}
+        <option value="custom">{tr("stretchCustom")}</option>
+      {/if}
     </select>
   </label>
 

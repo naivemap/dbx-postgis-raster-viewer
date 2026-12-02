@@ -28,6 +28,9 @@ import {
 import {
   isDecodeOverBudget, DECODE_MAX_CELLS, DECODE_MAX_BYTES,
 } from "../src/lib/budget.mjs";
+import {
+  computeHistogram, HISTOGRAM_BINS, HISTOGRAM_SAMPLE_CAP,
+} from "../src/lib/histogram.mjs";
 import { buildCellWindow, formatCell } from "../src/lib/grid-table.mjs";
 
 let passed = 0;
@@ -424,6 +427,69 @@ approx("percentile p1", bandPercentile(pctBand, 1), 10);
 approx("percentile p0.02", bandPercentile(pctBand, 0.02), 1.18);
 check("percentile 全无效", bandPercentile({ values: Float64Array.from([NaN]) }, 0.5), null);
 
+// ---------------------------------------------------------------- 直方图
+
+check("histogram 默认常量", [HISTOGRAM_BINS, HISTOGRAM_SAMPLE_CAP], [64, 200_000]);
+
+const histBand = {
+  values: Float64Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),
+  stats: { min: 0, max: 9 },
+};
+const hist = computeHistogram(histBand, { bins: 5, range: [0, 10] });
+check("histogram 箱数", hist.bins, 5);
+check("histogram 等宽计数", Array.from(hist.counts), [2, 2, 2, 2, 2]);
+check("histogram 有效数", hist.valid, 10);
+check("histogram 区间", [hist.lo, hist.hi], [0, 10]);
+check("histogram 未抽样", [hist.stride, hist.sampled], [1, false]);
+
+// 缺省区间回落 stats；上界像元并入末箱
+const histDefault = computeHistogram(
+  { values: Float64Array.from([0, 5, 10]), stats: { min: 0, max: 10 } },
+  { bins: 2 },
+);
+check("histogram 缺省区间", [histDefault.lo, histDefault.hi], [0, 10]);
+check("histogram 上界钳位", Array.from(histDefault.counts), [1, 2]);
+
+// NaN 与业务哨兵值一并排除
+const histInvalid = computeHistogram(
+  { values: Float64Array.from([1, NaN, 9999, 3]), stats: { min: 1, max: 3 } },
+  { bins: 2, range: [1, 3], invalidSet: new Set([9999]) },
+);
+check("histogram 排除 NaN/哨兵值", [histInvalid.valid, Array.from(histInvalid.counts)], [2, [1, 1]]);
+
+// 超过抽样上限按步长抽样
+const histSampled = computeHistogram(
+  { values: Float64Array.from({ length: 10 }, (_, i) => i), stats: { min: 0, max: 9 } },
+  { bins: 10, range: [0, 10], sampleCap: 5 },
+);
+check("histogram 抽样步长", histSampled.stride, 2);
+check("histogram 抽样标记", histSampled.sampled, true);
+check("histogram 抽样计数", histSampled.valid, 5);
+check("histogram 抽样分箱", Array.from(histSampled.counts), [1, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
+
+// 常数波段退化为单箱
+const histConst = computeHistogram(
+  { values: Float64Array.from([7, 7, 7]), stats: { min: 7, max: 7 } },
+  { bins: 8, range: [7, 7] },
+);
+check("histogram 常数波段", [histConst.bins, Array.from(histConst.counts)], [1, [3]]);
+
+// 全无效像元（含缺省区间为 NaN）
+const histEmpty = computeHistogram(
+  { values: Float64Array.from([NaN, NaN]), stats: { min: NaN, max: NaN } },
+  { bins: 8 },
+);
+check("histogram 全无效", [histEmpty.valid, histEmpty.counts.length, histEmpty.bins], [0, 0, 0]);
+check("histogram 空输入", computeHistogram(null).valid, 0);
+
+// 缩放窗口（clip）：区间外像元应被丢弃，而不是堆到首末箱
+const histClip = computeHistogram(
+  { values: Float64Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), stats: { min: 0, max: 9 } },
+  { bins: 2, range: [2, 5], clip: true },
+);
+check("histogram 缩放裁剪计数", histClip.valid, 4);
+check("histogram 缩放裁剪分箱", Array.from(histClip.counts), [2, 2]);
+
 // ---------------------------------------------------------------- 仿射与范围
 
 const affineRaster = { ipX: 100, ipY: 40, scaleX: 0.01, scaleY: -0.01, skewX: 0, skewY: 0, width: 10, height: 10 };
@@ -601,6 +667,11 @@ approx("bandPercentile 排除哨兵值 p1", bandPercentile(pctInvalid, 1, 200_00
 approx("bandPercentile 未排除 p1", bandPercentile(pctInvalid, 1), 9999);
 approx("stretchRange p2p98 排除哨兵值 min", stretchRange(pctInvalid, "p2p98", new Set([9999])).min, 1.16);
 approx("stretchRange p2p98 排除哨兵值 max", stretchRange(pctInvalid, "p2p98", new Set([9999])).max, 8.84);
+
+// 自定义拉伸区间：有效时直接使用，退化时回落 Min–Max
+check("stretchRange custom 生效", stretchRange(invalidBand, "custom", null, [3, 200]), { min: 3, max: 200 });
+check("stretchRange custom 退化回落", stretchRange(invalidBand, "custom", null, [5, 5]),
+  { min: invalidBand.stats.min, max: invalidBand.stats.max });
 
 // 哨兵值输入解析
 check("parseInvalidValues 多值", [...parseInvalidValues("9999, -99")], [9999, -99]);
