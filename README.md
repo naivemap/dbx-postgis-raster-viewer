@@ -9,7 +9,7 @@
 插件提供两个入口：
 
 - **栅格视图（result-view）**：查询返回 PostGIS raster 时，在结果集切换到"栅格视图"，客户端解码 WKB，提供影像渲染、像元值表格、分波段统计与直方图。
-- **工作台（workbench）**：打开 "PostGIS Raster Viewer" 工作台，可粘贴或从文件载入外部栅格 WKB 数据，进行完整渲染与统计分析。
+- **工作台（workbench）**：打开 "PostGIS Raster Viewer" 工作台，可粘贴或从文件载入外部栅格 WKB 数据，或连接数据库执行 SQL 查询，进行完整渲染、统计与直方图分析。
 
 ## 开发
 
