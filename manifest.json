@@ -5,7 +5,7 @@
   "name": "PostGIS Raster Viewer",
   "version": "0.2.0",
   "publisher": "naivemap",
-  "description": "Raster result view for PostGIS: client-side WKB decode, image rendering, pixel-value grid and per-band statistics.",
+  "description": "Raster view for PostGIS: client-side WKB decode, image rendering, pixel-value grid, per-band statistics and histograms.",
   "icon": "assets/plugin.svg",
   "engines": {
     "dbx": ">=0.5.68",
@@ -27,29 +27,29 @@
       "type": "result-view",
       "id": "com.naivemap.dbx-postgis-raster-viewer.view",
       "label": "PostGIS Raster Viewer",
-      "description": "Decode PostGIS Raster from a result set: inspect metadata, statistics, and rendering.",
+      "description": "Decode PostGIS Raster from a result set: inspect metadata, statistics, histogram, and rendering.",
       "icon": "assets/plugin.svg"
     },
     {
       "type": "workbench",
       "id": "com.naivemap.dbx-postgis-raster-viewer.workbench",
       "label": "PostGIS Raster Viewer",
-      "description": "Paste or open PostGIS Raster WKB, or run SQL against a PostGIS connection, to inspect metadata, statistics, and rendering in the workbench",
+      "description": "Paste or open PostGIS Raster WKB, or run SQL against a PostGIS connection, to inspect metadata, statistics, histogram, and rendering in the workbench",
       "icon": "assets/plugin.svg"
     }
   ],
   "localizations": {
     "zh-CN": {
       "name": "PostGIS Raster Viewer",
-      "description": "查询结果视图，客户端解码 PostGIS raster，支持影像渲染、像元值表格与波段统计。",
+      "description": "PostGIS 栅格视图，客户端解码 WKB，支持影像渲染、像元值表格、波段统计与直方图。",
       "contributions": {
         "com.naivemap.dbx-postgis-raster-viewer.view": {
           "label": "栅格视图",
-          "description": "解码结果集中的 PostGIS Raster：查看元数据、统计与渲染。"
+          "description": "解码结果集中的 PostGIS Raster：查看元数据、统计、直方图与渲染。"
         },
         "com.naivemap.dbx-postgis-raster-viewer.workbench": {
           "label": "PostGIS Raster Viewer",
-          "description": "粘贴或打开 PostGIS Raster WKB，或连接数据库执行 SQL 查询，在工作台中查看元数据、统计与渲染"
+          "description": "粘贴或打开 PostGIS Raster WKB，或连接数据库执行 SQL 查询，在工作台中查看元数据、统计、直方图与渲染"
         }
       }
     }

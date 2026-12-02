@@ -1,6 +1,6 @@
 # PostGIS Raster Viewer
 
-面向 PostGIS 的栅格结果视图插件：客户端解码 WKB，提供影像渲染、像元值表格与分波段统计。
+面向 PostGIS 的栅格结果视图插件：客户端解码 WKB，提供影像渲染、像元值表格、分波段统计与直方图。
 
 完整的[插件开发指南](https://dbxio.com/cn/docs/plugin-development)（manifest 字段、Host API、调试、打包与市场发布）见官方文档。
 
@@ -8,7 +8,7 @@
 
 插件提供两个入口：
 
-- **栅格视图（result-view）**：查询返回 PostGIS raster 时，在结果集切换到"栅格视图"，客户端解码 WKB，提供影像渲染、像元值表格与分波段统计。
+- **栅格视图（result-view）**：查询返回 PostGIS raster 时，在结果集切换到"栅格视图"，客户端解码 WKB，提供影像渲染、像元值表格、分波段统计与直方图。
 - **工作台（workbench）**：打开 "PostGIS Raster Viewer" 工作台，可粘贴或从文件载入外部栅格 WKB 数据，进行完整渲染与统计分析。
 
 ## 开发
