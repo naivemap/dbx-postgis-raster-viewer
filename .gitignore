@@ -1,4 +1,5 @@
 /dist/
+/ui/
 /node_modules
 /.dbx-dev/
 .dbx-repository-signing-key.env

@@ -15,6 +15,7 @@
     band = 0,
     ramp = "gray",
     stretch = "minmax",
+    customRange = null,
     invalidValues = "",
     onProbe,
     onProbeLeave,
@@ -66,7 +67,7 @@
     const bandData = r.bands[renderBandIndices(r, { band })[0]];
     if (!bandData) return;
     const invalidSet = parseInvalidValues(invalidValues);
-    const { min, max } = stretchRange(bandData, stretch, invalidSet);
+    const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
     const out = renderBandToRGBA(r, band, { min, max, ramp, invalidValues: invalidSet });
     canvas.width = out.width;
     canvas.height = out.height;

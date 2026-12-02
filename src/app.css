@@ -240,7 +240,7 @@ select {
 /* 渲染控件：两列网格（与元数据面板同风格）：标签列左对齐自适应，控件列 1fr 统一宽度 */
 .render-controls {
   display: grid; grid-template-columns: auto minmax(0, 1fr);
-  gap: 7px 10px; align-items: center; font-size: 12px;
+  gap: 6px 10px; align-items: center; font-size: 12px;
 }
 .render-controls label,
 .render-controls .readonly-row { display: contents; }
@@ -304,6 +304,65 @@ table.stats .label { position: sticky; left: 0; z-index: 1; border-right: 1px so
 table.stats th:not(.label), table.stats td:not(.label) { min-width: 56px; }
 /* 当前波段列高亮（表头 + 数据格） */
 table.stats th.current, table.stats td.current { background: var(--pv-accent-soft); }
+
+/* 直方图（当前波段按需统计；区间标注与色带预览条同风格） */
+.histogram { display: grid; gap: 4px; }
+.hist-graphic { position: relative; }
+.hist-canvas {
+  width: 100%; height: 96px; display: block;
+  border-radius: 4px; background: var(--pv-surface);
+  cursor: crosshair; touch-action: none;
+}
+/* 悬停提示：计数 + 区间，跟随鼠标且不拦截事件 */
+.hist-tip {
+  position: absolute; z-index: 2; pointer-events: none;
+  display: grid; gap: 1px; padding: 5px 8px; border-radius: 5px;
+  background: var(--pv-surface); border: 1px solid var(--pv-border);
+  box-shadow: 0 2px 8px rgba(0,0,0,.18);
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--pv-text);
+}
+.hist-tip b { font-size: 13px; font-weight: 600; color: var(--pv-accent); }
+.hist-tip-range { color: var(--pv-muted); }
+/* 拖拽选择摘要：固定单行高度，避免选区出现/消失导致面板跳动 */
+.hist-selection {
+  display: flex; align-items: center; gap: 6px;
+  height: 16px; overflow: hidden;
+  font: 11px/16px ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums; color: var(--pv-accent);
+}
+.hist-selection-range {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.hist-selection-end {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  white-space: nowrap;
+}
+.hist-selection-end > span { overflow: hidden; text-overflow: ellipsis; }
+.hist-selection-idle { color: var(--pv-muted); }
+.hist-apply {
+  flex: none; height: 16px; padding: 0 8px; border-radius: 999px;
+  border: 1px solid var(--pv-accent); background: var(--pv-accent);
+  font: inherit; font-size: 10px; line-height: 14px; color: #fff; cursor: pointer;
+}
+.hist-apply:hover { filter: brightness(1.08); }
+.hist-range {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 16px;
+  font: 11px/16px ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-variant-numeric: tabular-nums; color: var(--pv-muted);
+}
+.hist-range span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-meta { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: visible; }
+.hist-reset {
+  flex: none; height: 16px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--pv-border); background: var(--pv-surface);
+  font: inherit; font-size: 10px; line-height: 14px;
+  color: var(--pv-accent); cursor: pointer;
+}
+.hist-reset:hover { background: var(--pv-accent-soft); border-color: var(--pv-accent); }
+.hist-empty { padding: 18px 0; text-align: center; font-size: 11px; color: var(--pv-muted); }
 
 /* 空态 / 等待态 */
 .wb-empty, .wb-loading {

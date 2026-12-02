@@ -5,7 +5,8 @@
    * 快照契约：context = { result: { columns, rows, truncated }, connectionId,
    * database, schema, sql }。没有列类型，靠 lib/analyze.mjs 从值嗅探。
    * 布局：左 = 栅格数据集列表（每个 raster 单元格一条）；中 = 影像 / 像元值表
-   * 两个视图页签；右 = 元数据、渲染调整（模式/波段/色带/RGB 通道/拉伸）、波段统计。
+   * 两个视图页签；右 = 元数据、渲染调整（模式/波段/色带/RGB 通道/拉伸）、
+   * 当前波段直方图（按需计算）、波段统计。
    * 工具栏「重新取数」经 host.queryData（host.data:read）原样重跑原查询——
    * 不对 SQL 做降采样改写；栅格超出客户端解码预算时不解码、仅提示。
    *
@@ -24,6 +25,7 @@
   import PixelGridView from "./components/PixelGridView.svelte";
   import MetaPanel from "./components/MetaPanel.svelte";
   import RenderControls from "./components/RenderControls.svelte";
+  import Histogram from "./components/Histogram.svelte";
   import BandStats from "./components/BandStats.svelte";
 
   let { context = null } = $props();
@@ -37,6 +39,7 @@
   let band = $state(0);
   let ramp = $state("gray");
   let stretch = $state("minmax");
+  let customRange = $state(null); // 直方图框选应用的拉伸区间 [lo, hi]；null = 未使用
   let invalidValues = $state("");  // 业务哨兵值（逗号分隔），与 nodata 一样渲染为透明
   let view = $state("image");   // "image" | "grid"
   let noticeMsg = $state(null);  // { text, danger }
@@ -130,6 +133,11 @@
     index = i;
     dataset = d;
     selectedCell = null;
+    // 自定义拉伸属于上一份栅格的值域，切换数据集时复位
+    if (stretch === "custom") {
+      stretch = "minmax";
+      customRange = null;
+    }
 
     // 先做轻量头部嗅探：超预算的大栅格不解码，直接提示（元数据仍可展示）。
     const meta = rasterMetaFromHexHead(d.hex);
@@ -155,6 +163,15 @@
 
   function setNotice(text, danger = true) {
     noticeMsg = { text, danger };
+  }
+
+  /** 直方图框选区间 → 作为当前波段的渲染拉伸区间。 */
+  function applyStretchRange(range) {
+    if (!Array.isArray(range) || range.length !== 2) return;
+    const [lo, hi] = range;
+    if (!(hi > lo)) return;
+    customRange = [lo, hi];
+    stretch = "custom";
   }
 
   // ---------------------------------------------------------------- 探针联动
@@ -305,6 +322,7 @@
               {band}
               {ramp}
               {stretch}
+              {customRange}
               {invalidValues}
               onProbe={onImageProbe}
               onProbeLeave={onImageProbeLeave}
@@ -360,7 +378,11 @@
         </section>
         <section>
           <div class="wb-panel-title">{tr("render")}</div>
-          <RenderControls {raster} bind:band bind:ramp bind:stretch bind:invalidValues />
+          <RenderControls {raster} bind:band bind:ramp bind:stretch bind:invalidValues {customRange} />
+        </section>
+        <section>
+          <div class="wb-panel-title">{tr("histogram")}</div>
+          <Histogram {raster} {band} {invalidValues} {stretch} {customRange} onApplyRange={applyStretchRange} />
         </section>
         <section>
           <div class="wb-panel-title">{tr("stats")}</div>

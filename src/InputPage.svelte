@@ -4,7 +4,7 @@
    *
    * 仅作为输入来源：粘贴 ST_AsBinary(rast) 十六进制文本，或打开十六进制 /
    * 二进制 WKB 文件。输入经头部嗅探确认有效后「在工作台中打开」——包装成
-   * 宿主快照形状直通 mount(Workbench)，元数据、统计、渲染等工作台已具备
+   * 宿主快照形状直通 mount(Workbench)，元数据、统计、直方图、渲染等工作台已具备
    * 的能力不在本页重复实现。
    */
   import { onMount, mount, tick } from "svelte";
@@ -235,7 +235,7 @@
 <main class="input-main" hidden={workbenchOpen}>
   <header class="input-hero">
     <h1>PostGIS Raster Viewer</h1>
-    <p class="hint">粘贴或打开 PostGIS Raster WKB，或直接连接数据库执行 SQL 查询，在工作台中查看元数据、统计与渲染</p>
+    <p class="hint">粘贴或打开 PostGIS Raster WKB，或直接连接数据库执行 SQL 查询，在工作台中查看元数据、统计、直方图与渲染</p>
   </header>
 
   {#if sqlSupported}

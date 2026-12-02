@@ -22,14 +22,20 @@ export function parseInvalidValues(text) {
 }
 
 /**
- * 拉伸区间：p2p98 走百分位，否则 Min–Max。
+ * 拉伸区间：custom 用框选区间，p2p98 走百分位，否则 Min–Max。
  * 业务哨兵值（invalidValues）视同 NaN 排除，避免极值压缩色带区间。
  *
  * @param {object} band 波段对象
- * @param {string} stretch 'minmax' | 'p2p98'
+ * @param {string} stretch 'minmax' | 'p2p98' | 'custom'
  * @param {Set<number>|null} [invalidSet] 业务哨兵值集合
+ * @param {[number, number]|null} [customRange] 自定义拉伸区间（stretch === 'custom' 时生效）
  */
-export function stretchRange(band, stretch, invalidSet = null) {
+export function stretchRange(band, stretch, invalidSet = null, customRange = null) {
+  if (stretch === "custom" && Array.isArray(customRange)) {
+    const [min, max] = customRange;
+    // 区间缺失或退化时回落到 Min–Max，避免渲染成单色
+    if (Number.isFinite(min) && Number.isFinite(max) && max > min) return { min, max };
+  }
   if (stretch === "p2p98") {
     return {
       min: bandPercentile(band, 0.02, 200_000, invalidSet),
