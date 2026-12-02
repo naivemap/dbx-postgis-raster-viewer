@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && dbx-plugin package . --target universal",
-    "build:watch": "vite build --watch",
     "test": "node tools/selftest.mjs"
   },
   "devDependencies": {
