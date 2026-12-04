@@ -19,7 +19,14 @@
   import { decodeRasterWkb, rasterMetaFromHexHead } from "./lib/wkb-raster.mjs";
   import { isDecodeOverBudget } from "./lib/budget.mjs";
   import { tr } from "./i18n.mjs";
-  import { makeProbeText, renderBandIndices, stripTrailingSemicolon } from "./shared.mjs";
+  import {
+    makeProbeText, renderBandIndices, stripTrailingSemicolon,
+    datasetName, parseInvalidValues, stretchRange,
+  } from "./shared.mjs";
+  import { renderBandToRGBA } from "./lib/raster-render.mjs";
+  import {
+    worldFileText, pixelsToCsv, buildExportJson, buildStatsMarkdown, exportBaseName,
+  } from "./lib/export.mjs";
   import DatasetList from "./components/DatasetList.svelte";
   import ImageView from "./components/ImageView.svelte";
   import PixelGridView from "./components/PixelGridView.svelte";
@@ -229,6 +236,103 @@
     probeText = makeProbeText(r, clampedCol, clampedRow, renderBandIndices(r, { band }));
   }
 
+  // ---------------------------------------------------------------- 导出
+
+  /** 当前数据集的导出文件名主体（非法字符替换为下划线）。 */
+  function baseName() {
+    return exportBaseName(dataset ? datasetName(dataset, metaSource) : "raster");
+  }
+
+  /** 触发浏览器下载；对象 URL 延迟释放，避免下载尚未开始就被回收。 */
+  function download(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.style.display = "none";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  /** 按当前波段/色带/拉伸导出 PNG，并附带同名 .pngw 世界文件。 */
+  function exportPng() {
+    const r = raster;
+    if (!r) return;
+    try {
+      const bandData = r.bands[band];
+      if (!bandData) return;
+      const invalidSet = parseInvalidValues(invalidValues);
+      const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
+      const out = renderBandToRGBA(r, band, { min, max, ramp, invalidValues: invalidSet });
+      const canvas = document.createElement("canvas");
+      canvas.width = out.width;
+      canvas.height = out.height;
+      canvas.getContext("2d").putImageData(new ImageData(out.data, out.width, out.height), 0, 0);
+
+      const name = baseName();
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          setNotice(tr("exportFailed"));
+          return;
+        }
+        download(blob, `${name}.png`);
+        const world = worldFileText(r);
+        if (world) download(new Blob([world], { type: "text/plain" }), `${name}.pngw`);
+        setNotice(tr("exportDone", { name: `${name}.png` }), false);
+      }, "image/png");
+    } catch (error) {
+      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
+  /** 导出全部像元与波段为 CSV（nodata / 业务哨兵值留空）。 */
+  function exportCsv() {
+    const r = raster;
+    if (!r) return;
+    try {
+      const csv = pixelsToCsv(r, { invalidValues: parseInvalidValues(invalidValues) });
+      const name = `${baseName()}.csv`;
+      download(new Blob([csv], { type: "text/csv;charset=utf-8" }), name);
+      setNotice(tr("exportDone", { name }), false);
+    } catch (error) {
+      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
+  /** 导出元数据、分波段统计与直方图为 JSON。 */
+  function exportJson() {
+    const r = raster;
+    if (!r) return;
+    try {
+      const json = buildExportJson(r, {
+        invalidValues: parseInvalidValues(invalidValues),
+        source: dataset
+          ? { name: datasetName(dataset, metaSource), column: dataset.column, row: dataset.rowIndex }
+          : null,
+      });
+      const name = `${baseName()}.json`;
+      download(new Blob([JSON.stringify(json, null, 2)], { type: "application/json" }), name);
+      setNotice(tr("exportDone", { name }), false);
+    } catch (error) {
+      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
+  /** 导出分波段统计表为 Markdown（便于粘贴到文档/报告）。 */
+  function exportMarkdown() {
+    const r = raster;
+    if (!r) return;
+    try {
+      const name = `${baseName()}-stats.md`;
+      download(new Blob([buildStatsMarkdown(r)], { type: "text/markdown;charset=utf-8" }), name);
+      setNotice(tr("exportDone", { name }), false);
+    } catch (error) {
+      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
   // ------------------------------------------------------------- 重新取数
 
   /**
@@ -387,6 +491,35 @@
         <section>
           <div class="wb-panel-title">{tr("stats")}</div>
           <BandStats {raster} {band} />
+        </section>
+        <section>
+          <div class="wb-panel-title">{tr("export")}</div>
+          <div class="export-actions">
+            <button
+              type="button" class="ghost" disabled={!raster}
+              title={tr("exportPngHint")} onclick={exportPng}
+            >
+              {tr("exportPng")}
+            </button>
+            <button
+              type="button" class="ghost" disabled={!raster}
+              title={tr("exportCsvHint")} onclick={exportCsv}
+            >
+              {tr("exportCsv")}
+            </button>
+            <button
+              type="button" class="ghost" disabled={!raster}
+              title={tr("exportJsonHint")} onclick={exportJson}
+            >
+              {tr("exportJson")}
+            </button>
+            <button
+              type="button" class="ghost" disabled={!raster}
+              title={tr("exportMarkdownHint")} onclick={exportMarkdown}
+            >
+              {tr("exportMarkdown")}
+            </button>
+          </div>
         </section>
       </aside>
     </div>

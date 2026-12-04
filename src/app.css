@@ -70,9 +70,16 @@ select {
 
 .wb-notice {
   margin: 0 16px 10px; padding: 8px 12px; border-radius: var(--pv-radius); font-size: 13px;
-  border: 1px solid color-mix(in srgb, #e5484d 35%, transparent);
+  border: 1px solid var(--pv-border);
 }
-.wb-notice.danger { background: color-mix(in srgb, #e5484d 12%, transparent); color: #e5484d; }
+.wb-notice.danger {
+  background: color-mix(in srgb, #e5484d 12%, transparent); color: #e5484d;
+  border-color: color-mix(in srgb, #e5484d 35%, transparent);
+}
+.wb-notice:not(.danger) {
+  background: var(--pv-accent-soft); color: var(--pv-accent);
+  border-color: color-mix(in srgb, var(--pv-accent) 35%, transparent);
+}
 
 .wb-layout {
   flex: 1; min-height: 0; display: grid; gap: 10px; padding: 0 12px;
@@ -304,6 +311,14 @@ table.stats .label { position: sticky; left: 0; z-index: 1; border-right: 1px so
 table.stats th:not(.label), table.stats td:not(.label) { min-width: 56px; }
 /* 当前波段列高亮（表头 + 数据格） */
 table.stats th.current, table.stats td.current { background: var(--pv-accent-soft); }
+
+/* 导出动作：两列等宽按钮，文案过长时省略 */
+.export-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.export-actions button {
+  flex: 1 1 calc(50% - 3px); min-width: 0; padding: 6px 8px;
+  font-size: 12px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* 直方图（当前波段按需统计；区间标注与色带预览条同风格） */
 .histogram { display: grid; gap: 4px; }
