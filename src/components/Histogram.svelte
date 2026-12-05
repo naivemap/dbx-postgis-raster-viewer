@@ -292,6 +292,12 @@
    */
   let wheelFrame = 0;
   let pendingView; // undefined = 无待应用；null / 数组 = 待应用的 view
+  // 组件销毁时取消挂起的合帧回调：后台标签页会暂停 rAF，不清掉会让回调
+  // 闭包（pendingView、组件 state 引用）驻留至标签页重新可见。
+  $effect(() => () => {
+    if (wheelFrame) cancelAnimationFrame(wheelFrame);
+    wheelFrame = 0;
+  });
 
   function onWheel(event) {
     if (!canvas || !layout || !hist || !fullRange) return;

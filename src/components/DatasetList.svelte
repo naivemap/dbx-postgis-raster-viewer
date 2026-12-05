@@ -3,7 +3,7 @@
    * 左栏数据集列表。缩略图视口内才解码（IntersectionObserver，root 为列表自身），
    * 超预算的栅格保持棋盘格占位；点击切换选中数据集。
    */
-  import { rasterMetaFromHexHead, decodeRasterWkb } from "../lib/wkb-raster.mjs";
+  import { decodeCached } from "../lib/raster-cache.mjs";
   import { renderBandToRGBA } from "../lib/raster-render.mjs";
   import { formatBytes } from "../lib/analyze.mjs";
   import { THUMB_MAX_CELLS, THUMB_MAX_BYTES } from "../lib/budget.mjs";
@@ -29,7 +29,8 @@
   function renderThumbnail(node, index) {
     const dataset = rasters[index];
     if (!dataset) return;
-    const meta = rasterMetaFromHexHead(dataset.hex);
+    // 头部元数据由 buildRasters 嗅探携带，不再逐次重复嗅探
+    const meta = dataset.meta;
     if (
       !meta ||
       meta.width * meta.height > THUMB_MAX_CELLS ||
@@ -37,7 +38,7 @@
       meta.bands.some((b) => b.isOffline)
     ) return;
     try {
-      const raster = decodeRasterWkb(dataset.hex);
+      const raster = decodeCached(dataset.hex);
       const { data, width, height } = renderBandToRGBA(raster, 0, { ramp });
       const canvas = document.createElement("canvas");
       canvas.width = width;
@@ -52,7 +53,7 @@
 
 <ul class="dataset-list" use:overlayScrollbar>
   {#each rasters as dataset, index (dataset)}
-    {@const meta = rasterMetaFromHexHead(dataset.hex)}
+    {@const meta = dataset.meta}
     {@const sub = meta
       ? `${meta.width}×${meta.height} · ${meta.numBands}B · ${meta.bands[0]?.pixelType ?? "?"}`
       : formatBytes(dataset.hex.length / 2)}

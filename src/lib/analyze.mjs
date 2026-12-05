@@ -141,7 +141,8 @@ export function buildRasters(result, rasterColumnIndices) {
       const raw = rows[rowIndex]?.[columnIndex];
       if (typeof raw !== "string") continue;
       const hex = raw.trim();
-      if (!rasterMetaFromHexHead(hex)) continue;
+      const meta = rasterMetaFromHexHead(hex);
+      if (!meta) continue;
       const attributes = {};
       for (let i = 0; i < columns.length; i += 1) {
         if (rasterColumnIndices.includes(i)) continue;
@@ -155,6 +156,8 @@ export function buildRasters(result, rasterColumnIndices) {
         columnIndex,
         column: columns[columnIndex] ?? `col_${columnIndex}`,
         hex,
+        // 头部元数据随 dataset 携带：列表 / 选中 / 缩略图复用同一份嗅探结果
+        meta,
         attributes,
       });
     }

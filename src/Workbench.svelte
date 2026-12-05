@@ -16,7 +16,7 @@
   import { onMount } from "svelte";
   import { onContext, canQueryData, queryData, DataAccessError } from "./lib/host.mjs";
   import { analyzeResult, buildRasters } from "./lib/analyze.mjs";
-  import { decodeRasterWkb, rasterMetaFromHexHead } from "./lib/wkb-raster.mjs";
+  import { decodeCached } from "./lib/raster-cache.mjs";
   import { isDecodeOverBudget } from "./lib/budget.mjs";
   import { overlayScrollbar } from "./lib/overlay-scrollbar.mjs";
   import { tr } from "./i18n.mjs";
@@ -150,8 +150,8 @@
       customRange = null;
     }
 
-    // 先做轻量头部嗅探：超预算的大栅格不解码，直接提示（元数据仍可展示）。
-    const meta = rasterMetaFromHexHead(d.hex);
+    // 头部元数据由 buildRasters 嗅探携带：超预算的大栅格不解码，直接提示（元数据仍可展示）。
+    const meta = d.meta;
     if (isDecodeOverBudget(meta)) {
       raster = null;
       metaSource = meta;
@@ -160,7 +160,7 @@
     }
 
     try {
-      raster = decodeRasterWkb(d.hex);
+      raster = decodeCached(d.hex);
     } catch (error) {
       raster = null;
       metaSource = meta;

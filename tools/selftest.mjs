@@ -25,6 +25,7 @@ import { parseInvalidValues, stretchRange } from "../src/shared.mjs";
 import {
   sniffSpatialValue, analyzeResult, buildRasters, formatBytes, KIND,
 } from "../src/lib/analyze.mjs";
+import { decodeCached, clearRasterCache } from "../src/lib/raster-cache.mjs";
 import {
   isDecodeOverBudget, DECODE_MAX_CELLS, DECODE_MAX_BYTES,
 } from "../src/lib/budget.mjs";
@@ -586,6 +587,26 @@ check("buildRasters 属性标量", rasters[0].attributes, { id: 1, geom: "POINT(
 check("buildRasters 属性跳过 null", rasters[1].attributes, { id: 2, geom: "POINT(3 4)" });
 check("buildRasters null 单元格跳过", buildRasters({ columns: ["r"], rows: [[null], [rasterHexA]] }, [0]).length, 1);
 check("buildRasters 非 hex 拒绝", buildRasters({ columns: ["r"], rows: [["nope"], [rasterHexB]] }, [0]).length, 1);
+check("buildRasters 携带嗅探元数据", rasters[0].meta && [rasters[0].meta.width, rasters[0].meta.height], [2, 2]);
+
+// ---------------------------------------------------------------- 解码缓存（LRU）
+
+clearRasterCache();
+const cacheHex1 = toHex(buildWkbRaster({ bands: [{ pixelType: "8BUI", values: [1, 2, 3, 4] }] }));
+const cacheHex2 = toHex(buildWkbRaster({ bands: [{ pixelType: "8BUI", values: [5, 6, 7, 8] }] }));
+check("cache 命中同引用", decodeCached(cacheHex1) === decodeCached(cacheHex1), true);
+check("cache 不同输入各自解码", Array.from(decodeCached(cacheHex2).bands[0].values), [5, 6, 7, 8]);
+// LRU：容量 4，再插入 4 个不同键后最早两条被驱逐（重新解码为新对象）
+const cacheRef1 = decodeCached(cacheHex1);
+const cacheExtra = [];
+for (let i = 0; i < 4; i += 1) {
+  cacheExtra.push(toHex(buildWkbRaster({ bands: [{ pixelType: "8BUI", values: [i, i, i, i] }] })));
+  decodeCached(cacheExtra[i]);
+}
+check("cache LRU 驱逐最早条目", decodeCached(cacheHex1) === cacheRef1, false);
+check("cache LRU 保留近期条目", decodeCached(cacheExtra[3]).bands[0].values[0], 3);
+throws("cache 失败不缓存照常抛错", () => decodeCached("zz"), "无效的十六进制输入");
+clearRasterCache();
 
 // ---------------------------------------------------------------- 字节格式化
 
