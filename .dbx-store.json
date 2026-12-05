@@ -7,5 +7,5 @@
   "source": "https://github.com/naivemap/dbx-postgis-raster-viewer",
   "homepage": "https://github.com/naivemap/dbx-postgis-raster-viewer",
   "license": "MIT",
-  "releaseNotes": "Added band histograms and a custom contrast stretch option."
+  "releaseNotes": "Export the current rendering as PNG (with a .pngw world file) or copy statistics as JSON/Markdown. Histogram bins now match PostGIS ST_Histogram heuristics, statistics are more precise, and decoding, zooming and histogram rendering are faster."
 }
