@@ -25,11 +25,43 @@ export function parseInvalidValues(text) {
  * 拉伸区间：custom 用框选区间，p2p98 走百分位，否则 Min–Max。
  * 业务哨兵值（invalidValues）视同 NaN 排除，避免极值压缩色带区间。
  *
+ * 重路径（p2p98 的 2×200k 抽样排序、带哨兵值的 Min–Max 全量扫描）按
+ * band 对象 + 模式 + 哨兵集合缓存：影像渲染、直方图、控件标注与导出会在
+ * 同一交互帧内各自调用本函数，缓存后同一区间只算一次。band 随 raster
+ * 生命周期被 GC 时缓存一并回收，无需手动清理；结果对象为只读共享，勿改。
+ *
  * @param {object} band 波段对象
  * @param {string} stretch 'minmax' | 'p2p98' | 'custom'
  * @param {Set<number>|null} [invalidSet] 业务哨兵值集合
  * @param {[number, number]|null} [customRange] 自定义拉伸区间（stretch === 'custom' 时生效）
  */
+const stretchCache = new WeakMap();
+/** 每个 band 的缓存条目上限（哨兵值逐击键变化会派生新键，防膨胀）。 */
+const STRETCH_CACHE_MAX = 64;
+
+/** 缓存键：模式 + 哨兵值集合内容（排序序列化；哨兵个数通常为个位数）。 */
+function stretchKey(mode, invalidSet) {
+  if (!invalidSet || invalidSet.size === 0) return mode;
+  return `${mode}|${[...invalidSet].sort((a, b) => a - b).join(",")}`;
+}
+
+/** 重路径缓存包装：命中直接返回，未命中计算后写入。 */
+function cachedStretch(band, mode, invalidSet, compute) {
+  let cache = stretchCache.get(band);
+  if (!cache) {
+    cache = new Map();
+    stretchCache.set(band, cache);
+  }
+  const key = stretchKey(mode, invalidSet);
+  let result = cache.get(key);
+  if (!result) {
+    result = compute();
+    if (cache.size >= STRETCH_CACHE_MAX) cache.clear();
+    cache.set(key, result);
+  }
+  return result;
+}
+
 export function stretchRange(band, stretch, invalidSet = null, customRange = null) {
   if (stretch === "custom" && Array.isArray(customRange)) {
     const [min, max] = customRange;
@@ -37,28 +69,30 @@ export function stretchRange(band, stretch, invalidSet = null, customRange = nul
     if (Number.isFinite(min) && Number.isFinite(max) && max > min) return { min, max };
   }
   if (stretch === "p2p98") {
-    return {
+    return cachedStretch(band, "p2p98", invalidSet, () => ({
       min: bandPercentile(band, 0.02, 200_000, invalidSet),
       max: bandPercentile(band, 0.98, 200_000, invalidSet),
-    };
+    }));
   }
   // minmax：无哨兵值时直接用预计算 stats（仅排除 NaN）
   if (!invalidSet || invalidSet.size === 0) {
     return { min: band.stats.min, max: band.stats.max };
   }
-  let min = Infinity;
-  let max = -Infinity;
-  for (let i = 0; i < band.values.length; i += 1) {
-    const v = band.values[i];
-    if (Number.isNaN(v) || invalidSet.has(v)) continue;
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
-  // 全部像元被排除时回落到统计区间（渲染为中点色）
-  return {
-    min: Number.isFinite(min) ? min : band.stats.min,
-    max: Number.isFinite(max) ? max : band.stats.max,
-  };
+  return cachedStretch(band, "minmax", invalidSet, () => {
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < band.values.length; i += 1) {
+      const v = band.values[i];
+      if (Number.isNaN(v) || invalidSet.has(v)) continue;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    // 全部像元被排除时回落到统计区间（渲染为中点色）
+    return {
+      min: Number.isFinite(min) ? min : band.stats.min,
+      max: Number.isFinite(max) ? max : band.stats.max,
+    };
+  });
 }
 
 /** 用色带停靠点拼 CSS 线性渐变，作为色块的底色。 */

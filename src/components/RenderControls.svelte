@@ -5,6 +5,7 @@
    * 波段 nodata 值只读展示（与解码层掩膜语义一致）；
    * 业务哨兵值（无效值）输入后与 nodata 一样渲染为透明。
    */
+  import { onMount } from "svelte";
   import { RAMPS, rampGradient } from "../lib/raster-render.mjs";
   import { tr } from "../i18n.mjs";
   import { fmt, stretchRange, rampCssGradient, parseInvalidValues } from "../shared.mjs";
@@ -28,6 +29,20 @@
   };
 
   let preview = $state(null);
+
+  /** 哨兵值输入草稿：300ms 防抖后上抛父级，避免逐击键触发全图重渲染。 */
+  let invalidDraft = $state(invalidValues);
+  let invalidTimer = null;
+
+  function onInvalidInput(event) {
+    invalidDraft = event.target.value;
+    clearTimeout(invalidTimer);
+    invalidTimer = setTimeout(() => {
+      invalidValues = invalidDraft;
+    }, 300);
+  }
+
+  onMount(() => () => clearTimeout(invalidTimer));
 
   /** 当前波段的 nodata：掩膜生效时显示值，否则显示未设置（与 decodeRasterWkb 语义一致）。 */
   const nodataText = $derived.by(() => {
@@ -110,8 +125,8 @@
     <span>{tr("invalidValues")}</span>
     <input
       type="text"
-      value={invalidValues}
-      oninput={(e) => (invalidValues = e.target.value)}
+      value={invalidDraft}
+      oninput={onInvalidInput}
       title={tr("invalidValuesHint")}
     />
   </label>
