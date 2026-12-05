@@ -34,6 +34,7 @@
   import RenderControls from "./components/RenderControls.svelte";
   import Histogram from "./components/Histogram.svelte";
   import BandStats from "./components/BandStats.svelte";
+  import ViewToolbar from "./components/ViewToolbar.svelte";
 
   let { context = null } = $props();
 
@@ -419,14 +420,14 @@
       </aside>
 
       <section class="wb-main wb-panel">
-        <div class="view-tabs">
-          <button type="button" class:active={view === "image"} onclick={() => (view = "image")}>
-            {tr("viewImage")}
-          </button>
-          <button type="button" class:active={view === "grid"} onclick={() => (view = "grid")}>
-            {tr("viewGrid")}
-          </button>
-        </div>
+        <ViewToolbar
+          bind:view
+          canExport={!!raster}
+          onExportPng={exportPng}
+          onExportCsv={exportCsv}
+          onExportJson={exportJson}
+          onExportMarkdown={exportMarkdown}
+        />
         <div class="view-stage">
           <div class="view-pane" hidden={view !== "image"}>
             <ImageView
@@ -499,35 +500,6 @@
         <section>
           <div class="wb-panel-title">{tr("stats")}</div>
           <BandStats {raster} {band} />
-        </section>
-        <section>
-          <div class="wb-panel-title">{tr("export")}</div>
-          <div class="export-actions">
-            <button
-              type="button" class="ghost" disabled={!raster}
-              title={tr("exportPngHint")} onclick={exportPng}
-            >
-              {tr("exportPng")}
-            </button>
-            <button
-              type="button" class="ghost" disabled={!raster}
-              title={tr("exportCsvHint")} onclick={exportCsv}
-            >
-              {tr("exportCsv")}
-            </button>
-            <button
-              type="button" class="ghost" disabled={!raster}
-              title={tr("exportJsonHint")} onclick={exportJson}
-            >
-              {tr("exportJson")}
-            </button>
-            <button
-              type="button" class="ghost" disabled={!raster}
-              title={tr("exportMarkdownHint")} onclick={exportMarkdown}
-            >
-              {tr("exportMarkdown")}
-            </button>
-          </div>
         </section>
       </aside>
     </div>
