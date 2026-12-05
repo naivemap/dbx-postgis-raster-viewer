@@ -130,7 +130,7 @@ function normalize(v, min, max) {
  * @param {number} [options.min] 拉伸下界，缺省用波段统计 min
  * @param {number} [options.max] 拉伸上界，缺省用波段统计 max
  * @param {string|Array} [options.ramp] 色带（预设键名或停靠点数组），缺省灰度
- * @param {Set<number>|number[]} [options.invalidValues] 业务哨兵值集合，命中视同 NaN 输出透明
+ * @param {Set<number>|number[]} [options.invalidSet] 业务哨兵值集合，命中视同 NaN 输出透明
  * @returns {{width:number,height:number,data:Uint8ClampedArray}}
  */
 export function renderBandToRGBA(raster, bandIndex, options = {}) {
@@ -141,9 +141,9 @@ export function renderBandToRGBA(raster, bandIndex, options = {}) {
   const max = Number.isFinite(options.max) ? options.max : band.stats.max;
   const stops = resolveRamp(options.ramp);
   const gray = stops === RAMPS.gray;
-  const invalidSet = options.invalidValues instanceof Set
-    ? options.invalidValues
-    : (options.invalidValues ? new Set(options.invalidValues) : null);
+  const invalidSet = options.invalidSet instanceof Set
+    ? options.invalidSet
+    : (options.invalidSet ? new Set(options.invalidSet) : null);
   const out = new Uint8ClampedArray(width * height * 4);
   const count = width * height;
   const values = band.values;

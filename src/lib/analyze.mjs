@@ -135,9 +135,10 @@ export function buildRasters(result, rasterColumnIndices) {
   const rows = result?.rows ?? [];
   const columns = result?.columns ?? [];
   const rasters = [];
+  const rasterSet = new Set(rasterColumnIndices);
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-    for (const columnIndex of rasterColumnIndices) {
+    for (const columnIndex of rasterSet) {
       const raw = rows[rowIndex]?.[columnIndex];
       if (typeof raw !== "string") continue;
       const hex = raw.trim();
@@ -145,7 +146,7 @@ export function buildRasters(result, rasterColumnIndices) {
       if (!meta) continue;
       const attributes = {};
       for (let i = 0; i < columns.length; i += 1) {
-        if (rasterColumnIndices.includes(i)) continue;
+        if (rasterSet.has(i)) continue;
         const value = rows[rowIndex]?.[i];
         if (value === null || value === undefined || typeof value === "object") continue;
         attributes[columns[i] ?? `col_${i}`] = value;

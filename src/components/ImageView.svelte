@@ -4,11 +4,11 @@
    * 探针（mousemove）读取像元值经 onProbe 上抛，mouseleave 经 onProbeLeave 复位。
    * 点击选中像元：DOM overlay 高亮标记（不触发重渲染），再点同一像元取消；
    * 选中经 onPixelSelect 上抛（null = 取消选中），波段/色带/拉伸变化保留选中。
-   * 业务哨兵值（invalidValues，逗号分隔数字串）与 nodata 一样渲染为透明。
+   * 业务哨兵值（invalidSet，Workbench 层解析好的集合）与 nodata 一样渲染为透明。
    */
   import { onMount } from "svelte";
   import { renderBandToRGBA } from "../lib/raster-render.mjs";
-  import { stretchRange, makeProbeText, renderBandIndices, parseInvalidValues } from "../shared.mjs";
+  import { stretchRange, makeProbeText, renderBandIndices } from "../shared.mjs";
   import { overlayScrollbar } from "../lib/overlay-scrollbar.mjs";
 
   let {
@@ -17,7 +17,7 @@
     ramp = "gray",
     stretch = "minmax",
     customRange = null,
-    invalidValues = "",
+    invalidSet = null,  // Workbench 层解析一次的业务哨兵值集合
     onProbe,
     onProbeLeave,
     onPixelSelect,
@@ -67,9 +67,8 @@
     if (!canvas) return;
     const bandData = r.bands[renderBandIndices(r, { band })[0]];
     if (!bandData) return;
-    const invalidSet = parseInvalidValues(invalidValues);
     const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
-    const out = renderBandToRGBA(r, band, { min, max, ramp, invalidValues: invalidSet });
+    const out = renderBandToRGBA(r, band, { min, max, ramp, invalidSet });
     canvas.width = out.width;
     canvas.height = out.height;
     canvas.getContext("2d").putImageData(new ImageData(out.data, out.width, out.height), 0, 0);

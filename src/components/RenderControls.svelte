@@ -8,14 +8,15 @@
   import { onMount } from "svelte";
   import { RAMPS, rampGradient } from "../lib/raster-render.mjs";
   import { tr } from "../i18n.mjs";
-  import { fmt, stretchRange, rampCssGradient, parseInvalidValues } from "../shared.mjs";
+  import { fmt, stretchRange, rampCssGradient } from "../shared.mjs";
 
   let {
     raster = null,
     band = $bindable(0),
     ramp = $bindable("gray"),
     stretch = $bindable("minmax"),
-    invalidValues = $bindable(""),
+    invalidValues = $bindable(""), // 输入框源字符串
+    invalidSet = null,             // Workbench 层解析好的哨兵值集合（计算用）
     customRange = null,
   } = $props();
 
@@ -56,7 +57,7 @@
   const rangeLabels = $derived.by(() => {
     const bandData = raster?.bands?.[band];
     if (!bandData) return null;
-    const { min, max } = stretchRange(bandData, stretch, parseInvalidValues(invalidValues), customRange);
+    const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
     return [fmt(min), fmt(max)];
   });
 

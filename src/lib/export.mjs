@@ -61,14 +61,14 @@ export function worldFileText(raster) {
  *
  * @param {object} raster decodeRasterWkb 输出
  * @param {object} [options]
- * @param {Set<number>|number[]|null} [options.invalidValues] 业务哨兵值集合
+ * @param {Set<number>|number[]|null} [options.invalidSet] 业务哨兵值集合
  * @returns {string} UTF-8 CSV 文本（含表头，末尾换行）
  */
-export function pixelsToCsv(raster, { invalidValues = null } = {}) {
+export function pixelsToCsv(raster, { invalidSet = null } = {}) {
   if (!raster) return "";
-  const invalidSet = invalidValues instanceof Set
-    ? invalidValues
-    : (invalidValues ? new Set(invalidValues) : null);
+  const invalid = invalidSet instanceof Set
+    ? invalidSet
+    : (invalidSet ? new Set(invalidSet) : null);
   const headers = ["row", "col", ...raster.bands.map((_, i) => `band_${i + 1}`)];
   const parts = [headers.join(","), "\n"];
   for (let row = 0; row < raster.height; row += 1) {
@@ -77,7 +77,7 @@ export function pixelsToCsv(raster, { invalidValues = null } = {}) {
       parts.push(row + 1, ",", col + 1);
       for (const band of raster.bands) {
         const v = band.values[offset];
-        parts.push(",", Number.isNaN(v) || invalidSet?.has(v) ? "" : num(v));
+        parts.push(",", Number.isNaN(v) || invalid?.has(v) ? "" : num(v));
       }
       parts.push("\n");
     }
@@ -94,20 +94,20 @@ export function pixelsToCsv(raster, { invalidValues = null } = {}) {
  *
  * @param {object} raster decodeRasterWkb 输出
  * @param {object} [options]
- * @param {Set<number>|number[]|null} [options.invalidValues] 业务哨兵值集合
+ * @param {Set<number>|number[]|null} [options.invalidSet] 业务哨兵值集合
  * @param {object|null} [options.source] 数据来源描述（数据集名、列、行等），原样写入
  * @param {string} [options.exportedAt] 覆盖导出时间戳（ISO 串）；缺省取当前时间。
  *   注入化便于单测做全量快照断言，运行时无需传入
  * @returns {object|null} 可直接 JSON.stringify 的对象
  */
-export function buildExportJson(raster, { invalidValues = null, source = null, exportedAt = null } = {}) {
+export function buildExportJson(raster, { invalidSet = null, source = null, exportedAt = null } = {}) {
   if (!raster) return null;
-  const invalidSet = invalidValues instanceof Set
-    ? invalidValues
-    : (invalidValues ? new Set(invalidValues) : null);
+  const invalid = invalidSet instanceof Set
+    ? invalidSet
+    : (invalidSet ? new Set(invalidSet) : null);
 
   const bands = raster.bands.map((band) => {
-    const hist = computeHistogram(band, { invalidSet });
+    const hist = computeHistogram(band, { invalidSet: invalid });
     return {
       band: band.index + 1,
       pixelType: band.pixelType,

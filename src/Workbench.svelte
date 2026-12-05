@@ -64,6 +64,8 @@
 
   /** 探针读数行只显示当前渲染波段（仅单波段渲染）。 */
   const probeBands = $derived(raster ? renderBandIndices(raster, { band }) : null);
+  /** 哨兵值集合在顶层解析一次，各子组件（渲染/直方图/标注）共享，替代逐处 parseInvalidValues。 */
+  const invalidSet = $derived(parseInvalidValues(invalidValues));
   /** 探针行常驻视图底部；无读数时按当前页签展示对应提示。 */
   const probeDisplay = $derived(probeText || (view === "grid" ? tr("gridHint") : tr("probeHint")));
   const sourceInfo = $derived.by(() => {
@@ -285,9 +287,8 @@
     try {
       const bandData = r.bands[band];
       if (!bandData) return;
-      const invalidSet = parseInvalidValues(invalidValues);
       const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
-      const out = renderBandToRGBA(r, band, { min, max, ramp, invalidValues: invalidSet });
+      const out = renderBandToRGBA(r, band, { min, max, ramp, invalidSet });
       if (out.width > CANVAS_MAX_DIM || out.height > CANVAS_MAX_DIM) {
         setNotice(tr("exportPngTooLarge", { width: out.width, height: out.height, limit: CANVAS_MAX_DIM }));
         return;
@@ -331,7 +332,7 @@
   /** 导出全部像元与波段为 CSV（nodata / 业务哨兵值留空）。 */
   function exportCsv() {
     runExport((r) => {
-      const csv = pixelsToCsv(r, { invalidValues: parseInvalidValues(invalidValues) });
+      const csv = pixelsToCsv(r, { invalidSet });
       return { blob: new Blob([csv], { type: "text/csv;charset=utf-8" }), name: `${baseName()}.csv` };
     });
   }
@@ -340,7 +341,7 @@
   function exportJson() {
     runExport((r) => {
       const json = buildExportJson(r, {
-        invalidValues: parseInvalidValues(invalidValues),
+        invalidSet,
         source: dataset
           ? { name: datasetName(dataset, metaSource), column: dataset.column, row: dataset.rowIndex }
           : null,
@@ -405,7 +406,11 @@
       return;
     }
 
-    const sql = `SELECT * FROM (${base}) AS pv_src LIMIT 200`;
+    // 行数不低于原快照行数（重跑时数据集只会多不会少；隐性收缩会静默丢数据集），
+    // 下限 200，上限 5000 为宿主硬限（host.mjs queryData 会再钳一次）。
+    const priorRows = Array.isArray(ctx?.result?.rows) ? ctx.result.rows.length : 0;
+    const rowLimit = Math.min(5000, Math.max(200, priorRows));
+    const sql = `SELECT * FROM (${base}) AS pv_src LIMIT ${rowLimit}`;
     refreshing = true;
     try {
       const response = await queryData({
@@ -413,7 +418,7 @@
         database: ctx.database,
         schema: ctx.schema,
         sql,
-        maxRows: 200,
+        maxRows: rowLimit,
       });
       if (Array.isArray(response?.rows) && response.rows.length > 0) {
         await applyContext({
@@ -425,7 +430,8 @@
           },
         });
       } else {
-        setNotice(`${tr("fetchFailed")}: 0 rows`);
+        // 合法地返回空集：保留原结果，中性提示（非失败语义）
+        setNotice(tr("requeryEmpty"), false);
       }
     } catch (error) {
       if (error instanceof DataAccessError && error.needsGrant) {
@@ -490,7 +496,7 @@
               {ramp}
               {stretch}
               {customRange}
-              {invalidValues}
+              {invalidSet}
               onProbe={onImageProbe}
               onProbeLeave={onImageProbeLeave}
               onPixelSelect={onImageSelect}
@@ -545,11 +551,11 @@
         </section>
         <section>
           <div class="wb-panel-title">{tr("render")}</div>
-          <RenderControls {raster} bind:band bind:ramp bind:stretch bind:invalidValues {customRange} />
+          <RenderControls {raster} bind:band bind:ramp bind:stretch bind:invalidValues {invalidSet} {customRange} />
         </section>
         <section>
           <div class="wb-panel-title">{tr("histogram")}</div>
-          <Histogram {raster} {band} {invalidValues} {stretch} {customRange} onApplyRange={applyStretchRange} />
+          <Histogram {raster} {band} {invalidValues} {invalidSet} {stretch} {customRange} onApplyRange={applyStretchRange} />
         </section>
         <section>
           <div class="wb-panel-title">{tr("stats")}</div>

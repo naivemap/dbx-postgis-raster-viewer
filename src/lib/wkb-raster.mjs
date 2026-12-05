@@ -241,15 +241,17 @@ function readBandHeaders(view, header, byteLength) {
 
 /**
  * 单遍统计（NaN 视为无效像元，计入 nodataCount）。
- * stddev 为总体标准差（÷n）。
+ * stddev 为总体标准差（÷n）。方差用 Welford 在线算法：朴素二阶矩
+ * sumSq/n − mean² 在「大偏置小波动」（如 1e9 量级、起伏仅数十）下会
+ * 灾难性抵消，方差可能算成 0 甚至负数（旧实现被静默钳 0，用户看到假象）。
  */
 export function computeStats(values) {
   let min = Infinity;
   let max = -Infinity;
-  let sum = 0;
-  let sumSq = 0;
   let count = 0;
   let nodataCount = 0;
+  let mean = 0;
+  let m2 = 0;
   for (let i = 0; i < values.length; i += 1) {
     const v = values[i];
     if (Number.isNaN(v)) {
@@ -258,14 +260,13 @@ export function computeStats(values) {
     }
     if (v < min) min = v;
     if (v > max) max = v;
-    sum += v;
-    sumSq += v * v;
     count += 1;
+    const delta = v - mean;
+    mean += delta / count;
+    m2 += delta * (v - mean);
   }
   if (count === 0) return { min: NaN, max: NaN, mean: NaN, stddev: NaN, count: 0, nodataCount };
-  const mean = sum / count;
-  const variance = Math.max(0, sumSq / count - mean * mean);
-  return { min, max, mean, stddev: Math.sqrt(variance), count, nodataCount };
+  return { min, max, mean, stddev: Math.sqrt(m2 / count), count, nodataCount };
 }
 
 /**

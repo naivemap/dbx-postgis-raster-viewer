@@ -423,6 +423,10 @@ check("stats count", stats.count, 4);
 check("stats nodataCount", stats.nodataCount, 1);
 const statsEmpty = computeStats(Float64Array.from([NaN, NaN]));
 check("stats 全无效", [statsEmpty.count, statsEmpty.nodataCount], [0, 2]);
+// 大偏置小波动：朴素二阶矩（sumSq/n−mean²）会灾难性抵消，Welford 稳定
+const statsBias = computeStats(Float64Array.from([1e9 + 1, 1e9 - 1, 1e9 + 2, 1e9]));
+approx("stats 大偏置均值", statsBias.mean, 1e9 + 0.5);
+approx("stats 大偏置标准差", statsBias.stddev, Math.sqrt(1.25), 1e-6);
 
 const pctBand = { values: Float64Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) };
 approx("percentile p0", bandPercentile(pctBand, 0), 1);
@@ -672,11 +676,11 @@ check("rampGradient 单样本", Array.from(rampGradient(RAMPS.turbo, 1)), [48, 1
 const invalidRaster = decodeRasterWkb(buildWkbRaster({
   bands: [{ pixelType: "32BF", values: [0, 9999, 200, 255] }],
 }));
-const invalidOut = renderBandToRGBA(invalidRaster, 0, { invalidValues: new Set([9999]) });
+const invalidOut = renderBandToRGBA(invalidRaster, 0, { invalidSet: new Set([9999]) });
 check("无效值 命中像元透明", Array.from(invalidOut.data.slice(4, 8)), [0, 0, 0, 0]);
 check("无效值 其余像元不透明", invalidOut.data[3], 255);
 check("无效值 其余像元着色", invalidOut.data[2], 0); // 拉伸区间 0–255，v=0 → 灰度 0
-check("无效值 数组入参等价", Array.from(renderBandToRGBA(invalidRaster, 0, { invalidValues: [9999] }).data),
+check("无效值 数组入参等价", Array.from(renderBandToRGBA(invalidRaster, 0, { invalidSet: [9999] }).data),
   Array.from(invalidOut.data));
 check("无效值 未声明时正常渲染", renderBandToRGBA(invalidRaster, 0).data[7], 255);
 
@@ -742,7 +746,7 @@ check("export 世界文件 非法地理参考", worldFileText({ ipX: NaN, ipY: 0
 check("export 世界文件 空输入", worldFileText(null), null);
 
 check("export CSV", pixelsToCsv(exportRaster), "row,col,band_1\n1,1,\n1,2,5\n");
-check("export CSV 哨兵值留空", pixelsToCsv(exportRaster, { invalidValues: new Set([5]) }),
+check("export CSV 哨兵值留空", pixelsToCsv(exportRaster, { invalidSet: new Set([5]) }),
   "row,col,band_1\n1,1,\n1,2,\n");
 check("export CSV 空输入", pixelsToCsv(null), "");
 const infRaster = decodeRasterWkb(buildWkbRaster({

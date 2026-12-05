@@ -7,13 +7,14 @@
    * 切换波段/无效值才重算；抽样上限见 lib/histogram.mjs。
    */
   import { computeHistogram, HISTOGRAM_BINS } from "../lib/histogram.mjs";
-  import { stretchRange, parseInvalidValues, fmt } from "../shared.mjs";
+  import { stretchRange, fmt } from "../shared.mjs";
   import { tr } from "../i18n.mjs";
 
   let {
     raster = null,
     band = 0,
-    invalidValues = "",
+    invalidValues = "", // 源字符串：缓存键 / 依赖标识
+    invalidSet = null,   // Workbench 层解析好的哨兵值集合（计算用）
     stretch = "minmax",
     customRange = null,
     onApplyRange = null,
@@ -82,8 +83,8 @@
       cache = new Map();
       cacheByRaster.set(r, cache);
     }
-    const invalidSet = parseInvalidValues(text);
-    const { min, max } = stretchRange(bandData, "minmax", invalidSet);
+    const invalidS = invalidSet; // 读取 prop 以建立依赖
+    const { min, max } = stretchRange(bandData, "minmax", invalidS);
     const full = Number.isFinite(min) && Number.isFinite(max) ? [min, max] : null;
     // 只写不读：effect 内若回读 fullRange 会形成自依赖，触发 effect_update_depth_exceeded
     fullRange = full;
@@ -95,7 +96,7 @@
       result = computeHistogram(bandData, {
         bins: HISTOGRAM_BINS,
         range,
-        invalidSet,
+        invalidSet: invalidS,
         clip: Boolean(zoom),
       });
       if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value);
@@ -117,7 +118,7 @@
   const stretchMarks = $derived.by(() => {
     const bandData = raster?.bands?.[band];
     if (!bandData || stretch === "minmax") return null;
-    const { min, max } = stretchRange(bandData, stretch, parseInvalidValues(invalidValues), customRange);
+    const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
     return [min, max];
   });
 
