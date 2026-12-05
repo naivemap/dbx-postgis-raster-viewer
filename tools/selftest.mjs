@@ -32,6 +32,9 @@ import {
   computeHistogram, HISTOGRAM_BINS, HISTOGRAM_SAMPLE_CAP,
 } from "../src/lib/histogram.mjs";
 import { buildCellWindow, formatCell } from "../src/lib/grid-table.mjs";
+import {
+  worldFileText, pixelsToCsv, buildExportJson, buildStatsMarkdown, exportBaseName,
+} from "../src/lib/export.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -703,6 +706,54 @@ check("formatCell 指定两位", formatCell(123.456, 2), "123.46");
 check("formatCell 整数不受位数影响", formatCell(5, 3), "5");
 check("formatCell 指数", formatCell(2e-7), "2.00e-7");
 check("formatCell NaN", formatCell(Number.NaN), "—");
+
+// ---------------------------------------------------------------- 导出
+
+const exportRaster = decodeRasterWkb(buildWkbRaster({
+  width: 2, height: 1, scaleX: 0.5, scaleY: -0.25, ipX: 100, ipY: 40,
+  bands: [{ pixelType: "32BF", hasNodata: true, nodata: 7, values: [7, 5] }],
+}));
+check("export 世界文件 北向上", worldFileText(exportRaster), "0.5\n0\n0\n-0.25\n100.25\n39.875\n");
+check("export 世界文件 旋转",
+  worldFileText({ ipX: 0, ipY: 0, scaleX: 1, scaleY: 1, skewX: 0.5, skewY: 0.25 }),
+  "1\n0.25\n0.5\n1\n0.75\n0.625\n");
+check("export 世界文件 非法地理参考", worldFileText({ ipX: NaN, ipY: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0 }), null);
+check("export 世界文件 空输入", worldFileText(null), null);
+
+check("export CSV", pixelsToCsv(exportRaster), "row,col,band_1\n1,1,\n1,2,5\n");
+check("export CSV 哨兵值留空", pixelsToCsv(exportRaster, { invalidValues: new Set([5]) }),
+  "row,col,band_1\n1,1,\n1,2,\n");
+check("export CSV 空输入", pixelsToCsv(null), "");
+const infRaster = decodeRasterWkb(buildWkbRaster({
+  width: 2, height: 1,
+  bands: [{ pixelType: "32BF", hasNodata: false, values: [Infinity, 5] }],
+}));
+check("export CSV Infinity 留空", pixelsToCsv(infRaster), "row,col,band_1\n1,1,\n1,2,5\n");
+
+const exportJson = buildExportJson(exportRaster, { source: { name: "tile", column: "rast", row: 0 } });
+check("export JSON 元数据", [exportJson.raster.width, exportJson.raster.height, exportJson.raster.srid], [2, 1, 4326]);
+check("export JSON 统计", exportJson.bands[0].stats,
+  { min: 5, max: 5, mean: 5, stddev: 0, valid: 1, nodata: 1 });
+check("export JSON 直方图", [
+  exportJson.bands[0].histogram.bins,
+  exportJson.bands[0].histogram.counts,
+  exportJson.bands[0].histogram.valid,
+], [1, [1], 1]);
+check("export JSON 来源", exportJson.source, { name: "tile", column: "rast", row: 0 });
+check("export JSON exportedAt 注入", buildExportJson(exportRaster, { exportedAt: "2026-01-01T00:00:00.000Z" }).exportedAt,
+  "2026-01-01T00:00:00.000Z");
+check("export JSON 空输入", buildExportJson(null), null);
+
+const exportMd = buildStatsMarkdown(exportRaster);
+check("export Markdown 表头", exportMd.split("\n")[0], "| Band | Type | Min | Max | Mean | StdDev | Valid | Nodata |");
+check("export Markdown 数据行", exportMd.split("\n")[2], "| 1 | 32BF | 5 | 5 | 5 | 0 | 1 | 1 |");
+check("export Markdown 空输入", buildStatsMarkdown(null), "");
+
+check("export 文件名 非法字符", exportBaseName("id: 42/rast"), "id_42_rast");
+check("export 文件名 空值回落", exportBaseName(""), "raster");
+check("export 文件名 纯非法回落", exportBaseName("///"), "raster");
+check("export 文件名 限长 80", exportBaseName("a".repeat(120)).length, 80);
+check("export 文件名 限长截断后去尾下划线", exportBaseName(`${"a".repeat(78)}//`), "a".repeat(78));
 
 // ---------------------------------------------------------------- 解码预算
 

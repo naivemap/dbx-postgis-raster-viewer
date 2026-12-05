@@ -19,7 +19,14 @@
   import { decodeRasterWkb, rasterMetaFromHexHead } from "./lib/wkb-raster.mjs";
   import { isDecodeOverBudget } from "./lib/budget.mjs";
   import { tr } from "./i18n.mjs";
-  import { makeProbeText, renderBandIndices, stripTrailingSemicolon } from "./shared.mjs";
+  import {
+    makeProbeText, renderBandIndices, stripTrailingSemicolon,
+    datasetName, parseInvalidValues, stretchRange,
+  } from "./shared.mjs";
+  import { renderBandToRGBA } from "./lib/raster-render.mjs";
+  import {
+    worldFileText, pixelsToCsv, buildExportJson, buildStatsMarkdown, exportBaseName,
+  } from "./lib/export.mjs";
   import DatasetList from "./components/DatasetList.svelte";
   import ImageView from "./components/ImageView.svelte";
   import PixelGridView from "./components/PixelGridView.svelte";
@@ -27,6 +34,7 @@
   import RenderControls from "./components/RenderControls.svelte";
   import Histogram from "./components/Histogram.svelte";
   import BandStats from "./components/BandStats.svelte";
+  import ViewToolbar from "./components/ViewToolbar.svelte";
 
   let { context = null } = $props();
 
@@ -229,6 +237,139 @@
     probeText = makeProbeText(r, clampedCol, clampedRow, renderBandIndices(r, { band }));
   }
 
+  // ---------------------------------------------------------------- 导出
+
+  /** 浏览器 canvas 单边安全上限（Safari/iOS 最保守值；超出时 putImageData 会被静默截断）。 */
+  const CANVAS_MAX_DIM = 16384;
+
+  /** 当前数据集的导出文件名主体（非法字符替换为下划线）。 */
+  function baseName() {
+    return exportBaseName(dataset ? datasetName(dataset, metaSource) : "raster");
+  }
+
+  /** 触发浏览器下载；对象 URL 延迟释放，避免下载尚未开始就被回收。 */
+  function download(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.style.display = "none";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  /** 按当前波段/色带/拉伸导出 PNG，并附带同名 .pngw 世界文件。 */
+  function exportPng() {
+    const r = raster;
+    if (!r) return;
+    try {
+      const bandData = r.bands[band];
+      if (!bandData) return;
+      const invalidSet = parseInvalidValues(invalidValues);
+      const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
+      const out = renderBandToRGBA(r, band, { min, max, ramp, invalidValues: invalidSet });
+      if (out.width > CANVAS_MAX_DIM || out.height > CANVAS_MAX_DIM) {
+        setNotice(tr("exportPngTooLarge", { width: out.width, height: out.height, limit: CANVAS_MAX_DIM }));
+        return;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = out.width;
+      canvas.height = out.height;
+      canvas.getContext("2d").putImageData(new ImageData(out.data, out.width, out.height), 0, 0);
+
+      const name = baseName();
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          setNotice(tr("exportFailed"));
+          return;
+        }
+        download(blob, `${name}.png`);
+        const world = worldFileText(r);
+        if (world) download(new Blob([world], { type: "text/plain" }), `${name}.pngw`);
+        setNotice(tr("exportDone", { name: `${name}.png` }), false);
+      }, "image/png");
+    } catch (error) {
+      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
+  /**
+   * 同步导出骨架：构造 → 下载 → 成功提示；异常统一失败提示。
+   * build(raster) 返回 { blob, name }，只保留各格式的实质差异。
+   */
+  function runExport(build) {
+    if (!raster) return;
+    try {
+      const { blob, name } = build(raster);
+      download(blob, name);
+      setNotice(tr("exportDone", { name }), false);
+    } catch (error) {
+      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
+  /** 导出全部像元与波段为 CSV（nodata / 业务哨兵值留空）。 */
+  function exportCsv() {
+    runExport((r) => {
+      const csv = pixelsToCsv(r, { invalidValues: parseInvalidValues(invalidValues) });
+      return { blob: new Blob([csv], { type: "text/csv;charset=utf-8" }), name: `${baseName()}.csv` };
+    });
+  }
+
+  /** 导出元数据、分波段统计与直方图为 JSON。 */
+  function exportJson() {
+    runExport((r) => {
+      const json = buildExportJson(r, {
+        invalidValues: parseInvalidValues(invalidValues),
+        source: dataset
+          ? { name: datasetName(dataset, metaSource), column: dataset.column, row: dataset.rowIndex }
+          : null,
+      });
+      return {
+        blob: new Blob([JSON.stringify(json, null, 2)], { type: "application/json" }),
+        name: `${baseName()}.json`,
+      };
+    });
+  }
+
+  /**
+   * 写剪贴板：优先异步 Clipboard API；沙箱 iframe 未授予 clipboard-write 时
+   * 退回 textarea + execCommand，两条路径都失败才抛出。
+   */
+  async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch {
+        /* 继续尝试降级方案 */
+      }
+    }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;top:-1000px;left:0;opacity:0;";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) throw new Error("clipboard unavailable");
+  }
+
+  /** 复制分波段统计表为 Markdown（目标是文档/报告，比下载文件少一步）。 */
+  async function copyMarkdown() {
+    const r = raster;
+    if (!r) return;
+    try {
+      await copyText(buildStatsMarkdown(r));
+      setNotice(tr("copyDone"), false);
+    } catch (error) {
+      setNotice(`${tr("copyFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
   // ------------------------------------------------------------- 重新取数
 
   /**
@@ -307,14 +448,14 @@
       </aside>
 
       <section class="wb-main wb-panel">
-        <div class="view-tabs">
-          <button type="button" class:active={view === "image"} onclick={() => (view = "image")}>
-            {tr("viewImage")}
-          </button>
-          <button type="button" class:active={view === "grid"} onclick={() => (view = "grid")}>
-            {tr("viewGrid")}
-          </button>
-        </div>
+        <ViewToolbar
+          bind:view
+          canExport={!!raster}
+          onExportPng={exportPng}
+          onExportCsv={exportCsv}
+          onExportJson={exportJson}
+          onCopyMarkdown={copyMarkdown}
+        />
         <div class="view-stage">
           <div class="view-pane" hidden={view !== "image"}>
             <ImageView

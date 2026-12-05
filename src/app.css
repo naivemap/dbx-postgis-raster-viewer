@@ -70,9 +70,16 @@ select {
 
 .wb-notice {
   margin: 0 16px 10px; padding: 8px 12px; border-radius: var(--pv-radius); font-size: 13px;
-  border: 1px solid color-mix(in srgb, #e5484d 35%, transparent);
+  border: 1px solid var(--pv-border);
 }
-.wb-notice.danger { background: color-mix(in srgb, #e5484d 12%, transparent); color: #e5484d; }
+.wb-notice.danger {
+  background: color-mix(in srgb, #e5484d 12%, transparent); color: #e5484d;
+  border-color: color-mix(in srgb, #e5484d 35%, transparent);
+}
+.wb-notice:not(.danger) {
+  background: var(--pv-accent-soft); color: var(--pv-accent);
+  border-color: color-mix(in srgb, var(--pv-accent) 35%, transparent);
+}
 
 .wb-layout {
   flex: 1; min-height: 0; display: grid; gap: 10px; padding: 0 12px;
@@ -134,9 +141,14 @@ select {
 
 /* 中栏：视图 */
 .wb-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.view-toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex: none;
+}
+.view-actions { display: flex; align-items: center; gap: 6px; }
 .view-tabs {
   display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px;
-  background: var(--pv-surface-strong); flex: none; align-self: flex-start;
+  background: var(--pv-surface-strong); flex: none;
 }
 .view-tabs button {
   padding: 5px 14px; font-size: 12px; font-weight: 600;
@@ -304,6 +316,27 @@ table.stats .label { position: sticky; left: 0; z-index: 1; border-right: 1px so
 table.stats th:not(.label), table.stats td:not(.label) { min-width: 56px; }
 /* 当前波段列高亮（表头 + 数据格） */
 table.stats th.current, table.stats td.current { background: var(--pv-accent-soft); }
+
+/* 工具栏导出下拉：触发器对齐全局 select 规则（同边框/圆角/字号/muted 色），
+   箭头用内联 SVG 尖角贴近系统下拉；后续工具可直接追加到 .view-actions 槽位 */
+.export-menu { position: relative; }
+.export-menu > button {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px;
+  padding: 0 8px; font-size: 12px; font-weight: 400;
+  color: var(--pv-muted); border-radius: 5px; border-color: var(--pv-border-strong);
+}
+.export-menu .caret { color: var(--pv-muted); flex: none; }
+.export-menu-list {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 20;
+  min-width: 190px; display: flex; flex-direction: column; gap: 2px; padding: 4px;
+  border-radius: 8px; background: var(--pv-card); border: 1px solid var(--pv-border);
+  box-shadow: 0 8px 24px color-mix(in srgb, CanvasText 18%, transparent);
+}
+.export-menu-list button {
+  padding: 6px 10px; font-size: 12px; font-weight: 500; text-align: left;
+  background: transparent; color: inherit; border-radius: 5px;
+}
+.export-menu-list button:hover { background: var(--pv-accent-soft); }
 
 /* 直方图（当前波段按需统计；区间标注与色带预览条同风格） */
 .histogram { display: grid; gap: 4px; }
