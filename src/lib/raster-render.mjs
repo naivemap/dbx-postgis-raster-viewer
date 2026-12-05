@@ -58,25 +58,44 @@ function resolveRamp(ramp) {
 }
 
 /**
- * 在色带上取样（t 先钳位到 [0,1]，停靠点间线性插值）。
- * @returns {[number, number, number]} RGB
+ * 在色带上取样并直接写入缓冲的 o..o+2 位置（t 先钳位到 [0,1]，停靠点间
+ * 线性插值，通道取整）。数值与 sampleRamp 完全一致；不分配中间数组，
+ * 供逐像素渲染热路径使用（每像素一次数组分配在大栅格下会引发 GC 风暴）。
  */
-export function sampleRamp(stops, t) {
+function sampleRampInto(stops, t, out, o) {
   const first = stops[0];
   const last = stops[stops.length - 1];
-  if (t <= first.p) return [...first.rgb];
-  if (t >= last.p) return [...last.rgb];
+  if (t <= first.p) {
+    out[o] = first.rgb[0];
+    out[o + 1] = first.rgb[1];
+    out[o + 2] = first.rgb[2];
+    return;
+  }
+  if (t >= last.p) {
+    out[o] = last.rgb[0];
+    out[o + 1] = last.rgb[1];
+    out[o + 2] = last.rgb[2];
+    return;
+  }
   let i = 0;
   while (i < stops.length - 2 && stops[i + 1].p <= t) i += 1;
   const a = stops[i];
   const b = stops[i + 1];
   const span = b.p - a.p;
   const f = span > 0 ? (t - a.p) / span : 0;
-  return [
-    Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * f),
-    Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * f),
-    Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * f),
-  ];
+  out[o] = Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * f);
+  out[o + 1] = Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * f);
+  out[o + 2] = Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * f);
+}
+
+/**
+ * 在色带上取样（t 先钳位到 [0,1]，停靠点间线性插值）。
+ * @returns {[number, number, number]} RGB
+ */
+export function sampleRamp(stops, t) {
+  const out = [0, 0, 0];
+  sampleRampInto(stops, t, out, 0);
+  return out;
 }
 
 /**
@@ -87,11 +106,8 @@ export function rampGradient(ramp, n = 256) {
   const stops = resolveRamp(ramp);
   const out = new Uint8ClampedArray(n * 4);
   for (let i = 0; i < n; i += 1) {
-    const [r, g, b] = sampleRamp(stops, n <= 1 ? 0 : i / (n - 1));
     const o = i * 4;
-    out[o] = r;
-    out[o + 1] = g;
-    out[o + 2] = b;
+    sampleRampInto(stops, n <= 1 ? 0 : i / (n - 1), out, o);
     out[o + 3] = 255;
   }
   return out;
@@ -130,13 +146,12 @@ export function renderBandToRGBA(raster, bandIndex, options = {}) {
     : (options.invalidValues ? new Set(options.invalidValues) : null);
   const out = new Uint8ClampedArray(width * height * 4);
   const count = width * height;
+  const values = band.values;
+  // 热路径：零中间分配 —— 色带取样直接写入 out，灰度走纯算术。
   for (let i = 0; i < count; i += 1) {
-    const v = band.values[i];
+    const v = values[i];
     if (Number.isNaN(v) || (invalidSet && invalidSet.has(v))) continue; // 无效像元保持 (0,0,0,0)
     const o = i * 4;
-    const [r, g, b] = gray
-      ? [128, 128, 128] // 占位，下方按灰度路径写 g
-      : sampleRamp(stops, normalize(v, min, max));
     if (gray) {
       // 灰度路径：与 P1 行为一致（含常数波段中灰）
       const g = max - min > 0 ? Math.round(normalize(v, min, max) * 255) : 128;
@@ -144,9 +159,7 @@ export function renderBandToRGBA(raster, bandIndex, options = {}) {
       out[o + 1] = g;
       out[o + 2] = g;
     } else {
-      out[o] = r;
-      out[o + 1] = g;
-      out[o + 2] = b;
+      sampleRampInto(stops, normalize(v, min, max), out, o);
     }
     out[o + 3] = 255;
   }
