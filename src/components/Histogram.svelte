@@ -41,6 +41,20 @@
   const cacheByRaster = new WeakMap();
   const MAX_CACHE = 16;
 
+  /**
+   * 主题色缓存（--pv-accent 等 CSS 变量字符串）：draw 是悬停/拖拽热路径，
+   * 每次重绘 getComputedStyle 会强制样式重算；首次读取后缓存复用。
+   * 变量声明含深浅模式覆盖（app.css 的 prefers-color-scheme 块），切换时失效。
+   */
+  let themeColors = null;
+  $effect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const invalidate = () => { themeColors = null; };
+    mq.addEventListener?.("change", invalidate);
+    return () => mq.removeEventListener?.("change", invalidate);
+  });
+
   // 惰性计算：依赖 band / invalidValues / 缩放视图；区间与拉伸控件同语义（排除哨兵值）。
   $effect(() => {
     const r = raster;
@@ -270,7 +284,15 @@
     if (dragStart === null) hover = null;
   }
 
-  /** 滚轮缩放：以光标所在数值为锚点，缩回全量区间时自动复位。 */
+  /**
+   * 滚轮缩放（rAF 合帧）：以光标所在数值为锚点，缩回全量区间时自动复位。
+   * 滚轮是高频事件且每个 view 都派生新的直方图缓存键（必未命中），逐事件
+   * 应用会触发一次 200k 抽样重算 + 全画布重绘；合帧后每帧至多一次。
+   * 合帧窗口内的连续缩放基于待应用值链式累积，缩放总量与逐事件应用等价。
+   */
+  let wheelFrame = 0;
+  let pendingView; // undefined = 无待应用；null / 数组 = 待应用的 view
+
   function onWheel(event) {
     if (!canvas || !layout || !hist || !fullRange) return;
     if (!(fullRange[1] > fullRange[0])) return;
@@ -280,7 +302,7 @@
     event.preventDefault();
 
     const span = fullRange[1] - fullRange[0];
-    const cur = view ?? fullRange;
+    const cur = pendingView !== undefined ? pendingView : (view ?? fullRange);
     const ratio = (x - layout.left) / layout.plotW;
     const anchor = cur[0] + ratio * (cur[1] - cur[0]);
     // 行 / 页模式的滚轮（Firefox 等）换算成像素，避免缩放幅度过小
@@ -299,10 +321,20 @@
       if (hi - lo < minSpan) lo = Math.max(fullRange[0], hi - minSpan);
     }
 
-    view = lo <= fullRange[0] && hi >= fullRange[1] ? null : [lo, hi];
+    pendingView = lo <= fullRange[0] && hi >= fullRange[1] ? null : [lo, hi];
+    if (!wheelFrame) {
+      wheelFrame = requestAnimationFrame(() => {
+        wheelFrame = 0;
+        const next = pendingView;
+        pendingView = undefined;
+        view = next;
+      });
+    }
   }
 
   function resetView() {
+    // 清掉合帧窗口内待应用的缩放，避免复位后被旧目标覆盖
+    pendingView = undefined;
     view = null;
   }
 
@@ -331,11 +363,16 @@
       if (data.counts[i] > max) max = data.counts[i];
     }
 
-    const style = getComputedStyle(el);
-    const accent = style.getPropertyValue("--pv-accent").trim() || "#0f6e56";
-    const grid = style.getPropertyValue("--pv-border").trim() || "rgba(0,0,0,.12)";
-    const axisLine = style.getPropertyValue("--pv-border-strong").trim() || "rgba(0,0,0,.24)";
-    const muted = style.getPropertyValue("--pv-muted").trim() || "rgba(0,0,0,.55)";
+    if (!themeColors) {
+      const style = getComputedStyle(el);
+      themeColors = {
+        accent: style.getPropertyValue("--pv-accent").trim() || "#0f6e56",
+        grid: style.getPropertyValue("--pv-border").trim() || "rgba(0,0,0,.12)",
+        axisLine: style.getPropertyValue("--pv-border-strong").trim() || "rgba(0,0,0,.24)",
+        muted: style.getPropertyValue("--pv-muted").trim() || "rgba(0,0,0,.55)",
+      };
+    }
+    const { accent, grid, axisLine, muted } = themeColors;
 
     // 纵轴：上界取整后按 上界/中值/0 三档标注，柱子按取整上界缩放便于估读。
     const yMax = niceCeil(max);

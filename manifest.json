@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "com.naivemap.dbx-postgis-raster-viewer",
   "name": "PostGIS Raster Viewer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "naivemap",
   "description": "Raster view for PostGIS: client-side WKB decode, image rendering, pixel-value grid, per-band statistics and histograms.",
   "icon": "assets/plugin.svg",

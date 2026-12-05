@@ -76,12 +76,23 @@
     fitRasterCanvas();
   }
 
+  /** wrap 内边距缓存：由静态 CSS 决定（当前为 0），避免每次重渲染/resize 都 getComputedStyle。 */
+  let wrapPadding = null;
+
   /** 画布按栅格长宽比等比缩放铺满预览区。 */
   function fitRasterCanvas() {
     if (!raster || !canvas || !canvas.width || !canvas.height || !wrap) return;
-    const style = getComputedStyle(wrap);
-    const availW = wrap.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const availH = wrap.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (!wrapPadding) {
+      const style = getComputedStyle(wrap);
+      wrapPadding = {
+        left: parseFloat(style.paddingLeft) || 0,
+        right: parseFloat(style.paddingRight) || 0,
+        top: parseFloat(style.paddingTop) || 0,
+        bottom: parseFloat(style.paddingBottom) || 0,
+      };
+    }
+    const availW = wrap.clientWidth - wrapPadding.left - wrapPadding.right;
+    const availH = wrap.clientHeight - wrapPadding.top - wrapPadding.bottom;
     if (availW <= 0 || availH <= 0) return;
     const scale = Math.min(availW / canvas.width, availH / canvas.height);
     const w = `${Math.max(1, Math.round(canvas.width * scale))}px`;
