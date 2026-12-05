@@ -12,7 +12,7 @@
     onExportPng = () => {},
     onExportCsv = () => {},
     onExportJson = () => {},
-    onExportMarkdown = () => {},
+    onCopyMarkdown = () => {},
   } = $props();
 
   let open = $state(false);  // 导出下拉是否展开
@@ -80,8 +80,8 @@
             onclick={() => run(onExportCsv)}>{tr("exportCsv")}</button>
           <button type="button" role="menuitem" title={tr("exportJsonHint")}
             onclick={() => run(onExportJson)}>{tr("exportJson")}</button>
-          <button type="button" role="menuitem" title={tr("exportMarkdownHint")}
-            onclick={() => run(onExportMarkdown)}>{tr("exportMarkdown")}</button>
+          <button type="button" role="menuitem" title={tr("copyMarkdownHint")}
+            onclick={() => run(onCopyMarkdown)}>{tr("copyMarkdown")}</button>
         </div>
       {/if}
     </div>

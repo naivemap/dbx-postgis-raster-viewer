@@ -334,12 +334,40 @@
     });
   }
 
-  /** 导出分波段统计表为 Markdown（便于粘贴到文档/报告）。 */
-  function exportMarkdown() {
-    runExport((r) => ({
-      blob: new Blob([buildStatsMarkdown(r)], { type: "text/markdown;charset=utf-8" }),
-      name: `${baseName()}-stats.md`,
-    }));
+  /**
+   * 写剪贴板：优先异步 Clipboard API；沙箱 iframe 未授予 clipboard-write 时
+   * 退回 textarea + execCommand，两条路径都失败才抛出。
+   */
+  async function copyText(text) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch {
+        /* 继续尝试降级方案 */
+      }
+    }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;top:-1000px;left:0;opacity:0;";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) throw new Error("clipboard unavailable");
+  }
+
+  /** 复制分波段统计表为 Markdown（目标是文档/报告，比下载文件少一步）。 */
+  async function copyMarkdown() {
+    const r = raster;
+    if (!r) return;
+    try {
+      await copyText(buildStatsMarkdown(r));
+      setNotice(tr("copyDone"), false);
+    } catch (error) {
+      setNotice(`${tr("copyFailed")}: ${error?.message ?? error}`);
+    }
   }
 
   // ------------------------------------------------------------- 重新取数
@@ -426,7 +454,7 @@
           onExportPng={exportPng}
           onExportCsv={exportCsv}
           onExportJson={exportJson}
-          onExportMarkdown={exportMarkdown}
+          onCopyMarkdown={copyMarkdown}
         />
         <div class="view-stage">
           <div class="view-pane" hidden={view !== "image"}>
