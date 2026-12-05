@@ -51,8 +51,8 @@ button.ghost { background: var(--pv-card); border: 1px solid var(--pv-border); c
 button:disabled { opacity: .45; cursor: not-allowed; }
 
 select {
-  font: inherit; font-size: 12px; padding: 0 8px; height: 24px;
-  border-radius: 5px; border: 1px solid var(--pv-border-strong);
+  font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 5px;
+  border: 1px solid var(--pv-border-strong);
   background: var(--pv-card); color: inherit; max-width: 100%;
 }
 
@@ -147,12 +147,11 @@ select {
 }
 .view-actions { display: flex; align-items: center; gap: 6px; }
 .view-tabs {
-  display: inline-flex; gap: 2px; padding: 0; border-radius: 8px;
+  display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px;
   background: var(--pv-surface-strong); flex: none;
 }
 .view-tabs button {
-  display: inline-flex; align-items: center; height: 24px; padding: 0 14px;
-  font-size: 12px; font-weight: 600;
+  padding: 5px 14px; font-size: 12px; font-weight: 600;
   background: transparent; color: var(--pv-muted); border-radius: 6px;
 }
 .view-tabs button.active { background: var(--pv-card); color: CanvasText; box-shadow: 0 0 0 1px var(--pv-border); }
