@@ -50,7 +50,8 @@
   let customRange = $state(null); // 直方图框选应用的拉伸区间 [lo, hi]；null = 未使用
   let invalidValues = $state("");  // 业务哨兵值（逗号分隔），与 nodata 一样渲染为透明
   let view = $state("image");   // "image" | "grid"
-  let noticeMsg = $state(null);  // { text, danger }
+  let noticeMsg = $state(null);  // { text, danger }；danger=false 为成功提示，走右上角 toast 自动消失
+  let noticeTimer = null;        // toast 自动消失计时器；每次更新前先清，防旧计时器误清新消息
   let emptyState = $state(null); // { title, body, hint }
   let refreshing = $state(false);
   let probeText = $state("");
@@ -94,6 +95,7 @@
     return () => {
       document.body.classList.remove("wb-mode");
       off();
+      clearTimeout(noticeTimer);
     };
   });
 
@@ -101,7 +103,7 @@
 
   async function applyContext(next) {
     ctx = next ?? {};
-    noticeMsg = null;
+    clearNotice();
 
     const result = ctx.result;
     if (!result || !Array.isArray(result.rows)) {
@@ -169,8 +171,23 @@
     metaSource = raster;
   }
 
+  /** danger 消息常驻内联横幅（可手动关闭）；成功提示走 toast，4 秒后自动消失。 */
   function setNotice(text, danger = true) {
+    clearTimeout(noticeTimer);
     noticeMsg = { text, danger };
+    if (!danger) {
+      noticeTimer = setTimeout(() => {
+        noticeMsg = null;
+        noticeTimer = null;
+      }, 4000);
+    }
+  }
+
+  /** 关闭当前消息并取消挂起的自动消失计时器（避免误清后续新消息）。 */
+  function clearNotice() {
+    clearTimeout(noticeTimer);
+    noticeTimer = null;
+    noticeMsg = null;
   }
 
   /** 直方图框选区间 → 作为当前波段的渲染拉伸区间。 */
@@ -431,7 +448,15 @@
   </header>
 
   {#if noticeMsg}
-    <div class="wb-notice" class:danger={noticeMsg.danger}>{noticeMsg.text}</div>
+    {#if noticeMsg.danger}
+      <div class="wb-notice danger">
+        <span class="wb-notice-text">{noticeMsg.text}</span>
+        <button type="button" class="wb-notice-close" title={tr("dismissNotice")}
+          aria-label={tr("dismissNotice")} onclick={clearNotice}>×</button>
+      </div>
+    {:else}
+      <div class="wb-toast" role="status">{noticeMsg.text}</div>
+    {/if}
   {/if}
 
   {#if emptyState}

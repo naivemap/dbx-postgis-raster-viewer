@@ -68,7 +68,9 @@ select {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
+/* danger 消息：内联横幅（解释当前状态，常驻至用户关闭或上下文刷新） */
 .wb-notice {
+  display: flex; align-items: center; gap: 10px;
   margin: 0 16px 10px; padding: 8px 12px; border-radius: var(--pv-radius); font-size: 13px;
   border: 1px solid var(--pv-border);
 }
@@ -76,9 +78,27 @@ select {
   background: color-mix(in srgb, #e5484d 12%, transparent); color: #e5484d;
   border-color: color-mix(in srgb, #e5484d 35%, transparent);
 }
-.wb-notice:not(.danger) {
+.wb-notice-text { flex: 1; min-width: 0; word-break: break-word; }
+.wb-notice-close {
+  flex: none; width: 22px; height: 22px; padding: 0; line-height: 1;
+  background: none; border: 0; color: inherit; cursor: pointer; font-size: 14px;
+  border-radius: 4px;
+}
+.wb-notice-close:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+
+/* 成功提示：右上角 toast，不占文档流，4s 后由脚本移除 */
+.wb-toast {
+  position: fixed; top: 14px; right: 14px; z-index: 30;
+  max-width: min(420px, 70vw); padding: 9px 14px; border-radius: var(--pv-radius);
+  font-size: 13px; word-break: break-word;
   background: var(--pv-accent-soft); color: var(--pv-accent);
-  border-color: color-mix(in srgb, var(--pv-accent) 35%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pv-accent) 35%, transparent);
+  box-shadow: 0 6px 20px color-mix(in srgb, CanvasText 18%, transparent);
+  animation: wb-toast-in .18s ease-out;
+}
+@keyframes wb-toast-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
 }
 
 .wb-layout {
