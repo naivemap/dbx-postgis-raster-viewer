@@ -8,6 +8,7 @@
   import { formatBytes } from "../lib/analyze.mjs";
   import { THUMB_MAX_CELLS, THUMB_MAX_BYTES } from "../lib/budget.mjs";
   import { datasetName } from "../shared.mjs";
+  import { overlayScrollbar } from "../lib/overlay-scrollbar.mjs";
 
   let { rasters = [], active = -1, ramp = "gray", onSelect } = $props();
 
@@ -49,7 +50,7 @@
   }
 </script>
 
-<ul class="dataset-list">
+<ul class="dataset-list" use:overlayScrollbar>
   {#each rasters as dataset, index (dataset)}
     {@const meta = rasterMetaFromHexHead(dataset.hex)}
     {@const sub = meta

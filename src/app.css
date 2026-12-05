@@ -56,6 +56,30 @@ select {
   background: var(--pv-card); color: inherit; max-width: 100%;
 }
 
+/* ------------------------------------------------- 悬浮滚动条（overlay） */
+/* 配套 lib/overlay-scrollbar.mjs：隐藏原生滚动条（宽高置 0，不占布局空间），
+   由 JS 在容器内锚定自绘轨道 + thumb——悬停显形、拖拽 / 点击轨道定位、
+   淡入淡出。轨道不可滚动时置 [hidden]；非激活态 opacity:0 且
+   pointer-events:none，不遮挡内容边缘的交互（影像点击、单元格 hover 等）。 */
+.ovsb { position: relative; scrollbar-width: none; }
+.ovsb::-webkit-scrollbar { width: 0; height: 0; background: transparent; }
+.ovsb__track {
+  position: absolute; z-index: 6; opacity: 0; pointer-events: none;
+  user-select: none; touch-action: none;
+  transition: opacity .18s ease;
+}
+.ovsb--active .ovsb__track { opacity: 1; pointer-events: auto; }
+.ovsb__track--v { top: 0; right: 0; width: 12px; }
+.ovsb__track--h { left: 0; bottom: 0; height: 12px; }
+.ovsb__thumb {
+  position: absolute; border-radius: 3px;
+  background: color-mix(in srgb, CanvasText 26%, transparent);
+}
+.ovsb__track--v .ovsb__thumb { right: 3px; width: 5px; }
+.ovsb__track--h .ovsb__thumb { bottom: 3px; height: 5px; }
+.ovsb__thumb:hover { background: color-mix(in srgb, CanvasText 45%, transparent); }
+.ovsb__thumb.is-dragging { background: color-mix(in srgb, CanvasText 52%, transparent); }
+
 /* -------------------------------------------------------------- 工作台骨架 */
 
 .wb-toolbar {

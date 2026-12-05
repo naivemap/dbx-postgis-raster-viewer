@@ -5,6 +5,7 @@
    */
   import { tr } from "../i18n.mjs";
   import { fmt } from "../shared.mjs";
+  import { overlayScrollbar } from "../lib/overlay-scrollbar.mjs";
 
   let { raster = null, band = 0 } = $props();
 
@@ -33,7 +34,7 @@
   });
 </script>
 
-<div class="stats-scroll" bind:this={scrollEl}>
+<div class="stats-scroll" bind:this={scrollEl} use:overlayScrollbar>
   {#if raster && raster.bands.length > 0}
     <table class="stats">
       <thead>

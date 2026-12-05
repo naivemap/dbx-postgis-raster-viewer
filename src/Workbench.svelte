@@ -18,6 +18,7 @@
   import { analyzeResult, buildRasters } from "./lib/analyze.mjs";
   import { decodeRasterWkb, rasterMetaFromHexHead } from "./lib/wkb-raster.mjs";
   import { isDecodeOverBudget } from "./lib/budget.mjs";
+  import { overlayScrollbar } from "./lib/overlay-scrollbar.mjs";
   import { tr } from "./i18n.mjs";
   import {
     makeProbeText, renderBandIndices, stripTrailingSemicolon,
@@ -463,7 +464,7 @@
     <div class="wb-empty">
       <h2>{emptyState.title}</h2>
       {#if emptyState.body}<p>{emptyState.body}</p>{/if}
-      {#if emptyState.hint}<pre>{emptyState.hint}</pre>{/if}
+      {#if emptyState.hint}<pre use:overlayScrollbar>{emptyState.hint}</pre>{/if}
     </div>
   {:else}
     <div class="wb-layout">
@@ -530,12 +531,12 @@
                 {/each}
               </select>
             </div>
-            <div class="probe">{probeDisplay}</div>
+            <div class="probe" use:overlayScrollbar>{probeDisplay}</div>
           </div>
         </div>
       </section>
 
-      <aside class="wb-panel wb-side">
+      <aside class="wb-panel wb-side" use:overlayScrollbar>
         <section>
           <div class="wb-panel-title">{tr("metadata")}</div>
           {#if dataset && metaSource}

@@ -4,6 +4,7 @@
    * 面板 hidden 期间 clientWidth/Height 为 0，切回（active）时按真实视口重算窗口。
    */
   import { PixelGrid } from "../lib/grid-table.mjs";
+  import { overlayScrollbar } from "../lib/overlay-scrollbar.mjs";
 
   let {
     raster = null,
@@ -53,4 +54,4 @@
   }
 </script>
 
-<div class="grid-wrap" bind:this={container}></div>
+<div class="grid-wrap" bind:this={container} use:overlayScrollbar></div>

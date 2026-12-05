@@ -9,6 +9,7 @@
   import { onMount } from "svelte";
   import { renderBandToRGBA } from "../lib/raster-render.mjs";
   import { stretchRange, makeProbeText, renderBandIndices, parseInvalidValues } from "../shared.mjs";
+  import { overlayScrollbar } from "../lib/overlay-scrollbar.mjs";
 
   let {
     raster = null,
@@ -122,7 +123,7 @@
   }
 </script>
 
-<div class="canvas-wrap" bind:this={wrap}>
+<div class="canvas-wrap" bind:this={wrap} use:overlayScrollbar>
   <div class="canvas-frame">
     <canvas
       id="raster-canvas"
