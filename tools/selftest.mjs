@@ -36,6 +36,7 @@ import { buildCellWindow, formatCell } from "../src/lib/grid-table.mjs";
 import {
   worldFileText, pixelsToCsv, buildExportJson, buildStatsMarkdown, exportBaseName,
 } from "../src/lib/export.mjs";
+import { canFileTransfer, saveBytes } from "../src/lib/host.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -787,6 +788,90 @@ check("budget 小栅格", isDecodeOverBudget({ width: 1024, height: 1024, numBan
 check("budget 超像元", isDecodeOverBudget({ width: 3000, height: 2000, numBands: 1, byteLength: 1 }), true);
 check("budget 超字节", isDecodeOverBudget({ width: 100, height: 100, numBands: 1, byteLength: 16 * 1024 * 1024 }), true);
 check("budget null meta", isDecodeOverBudget(null), false);
+
+
+// ---------------------------------------------------------------- 宿主文件传输
+// Node 无 window：临时向 globalThis 挂模拟宿主桥驱动 host() 回退链，测完清理。
+
+check("fileTransfer 无宿主", canFileTransfer(), false);
+check("saveBytes 无宿主降级", await saveBytes({ name: "a.png", bytes: new Uint8Array([1]) }), "unsupported");
+
+globalThis.window = { dbxPlugin: {} }; // Web 宿主：命名空间整体缺失
+check("fileTransfer Web 宿主不支持", canFileTransfer(), false);
+check("saveBytes Web 宿主降级", await saveBytes({ name: "a.png", bytes: new Uint8Array([1]) }), "unsupported");
+delete globalThis.window;
+
+let calls = [];
+globalThis.window = {
+  dbxPlugin: {
+    fileTransfer: {
+      beginSave: async (options) => { calls.push(["beginSave", options]); return { handleId: "t1", chunkBytes: 4 }; },
+      write: async (handleId, offset, data) => {
+        calls.push(["write", handleId, offset, Array.from(data)]);
+        return { written: data.byteLength, nextOffset: offset + data.byteLength };
+      },
+      finish: async (handleId) => { calls.push(["finish", handleId]); },
+      cancel: async (handleId) => { calls.push(["cancel", handleId]); },
+    },
+  },
+};
+check("fileTransfer 能力检测", canFileTransfer(), true);
+check("saveBytes 成功", await saveBytes({
+  name: "rast.png", contentType: "image/png", bytes: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+}), "saved");
+check("saveBytes beginSave 参数", calls[0][1], { name: "rast.png", contentType: "image/png", size: 10 });
+check("saveBytes 按 chunkBytes 分块", calls.filter((c) => c[0] === "write"), [
+  ["write", "t1", 0, [1, 2, 3, 4]],
+  ["write", "t1", 4, [5, 6, 7, 8]],
+  ["write", "t1", 8, [9, 10]],
+]);
+check("saveBytes finish 落盘", calls[calls.length - 1], ["finish", "t1"]);
+
+globalThis.window = {
+  dbxPlugin: {
+    fileTransfer: {
+      beginSave: async () => null, // 用户在保存对话框点取消
+      write: async () => { throw new Error("不应写入"); },
+      finish: async () => { throw new Error("不应 finish"); },
+      cancel: async () => {},
+    },
+  },
+};
+check("saveBytes 用户取消", await saveBytes({ name: "a.png", bytes: new Uint8Array([1]) }), "cancelled");
+
+let cancelledId = null;
+globalThis.window = {
+  dbxPlugin: {
+    fileTransfer: {
+      beginSave: async () => ({ handleId: "t9", chunkBytes: 4 }),
+      write: async () => { throw new Error("disk full"); },
+      finish: async () => {},
+      cancel: async (handleId) => { cancelledId = handleId; },
+    },
+  },
+};
+let thrown = null;
+try {
+  await saveBytes({ name: "a.png", bytes: new Uint8Array([1, 2]) });
+} catch (error) {
+  thrown = error.message;
+}
+check("saveBytes 写入失败抛原始错误", thrown, "disk full");
+check("saveBytes 失败后丢弃句柄", cancelledId, "t9");
+
+globalThis.window = {
+  dbxPlugin: {
+    fileTransfer: {
+      beginSave: async () => ({ handleId: "t2", chunkBytes: 1024 * 1024 }),
+      write: async (handleId, offset, data) => ({ written: data.byteLength, nextOffset: offset + data.byteLength }),
+      finish: async () => {},
+      cancel: async () => {},
+    },
+  },
+};
+check("saveBytes 空字节成功", await saveBytes({ name: "empty", bytes: new Uint8Array(0) }), "saved");
+delete globalThis.window;
+check("fileTransfer 清理后无宿主", canFileTransfer(), false);
 
 
 // ---------------------------------------------------------------- 汇总

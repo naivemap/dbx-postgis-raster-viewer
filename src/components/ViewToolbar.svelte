@@ -1,6 +1,6 @@
 <script>
   /**
-   * 视图区工具栏：左侧「影像 / 像元值表」页签，右侧扩展工具位（当前为复制下拉）。
+   * 视图区工具栏：左侧「影像 / 像元值表」页签，右侧扩展工具位（当前为导出下拉）。
    * 下拉展开状态、点击外部 / Esc 关闭逻辑内聚在组件内；导出动作以回调上抛，
    * Workbench 只负责接线，后续新工具直接追加到 .view-actions 槽位。
    */
@@ -9,11 +9,13 @@
   let {
     view = $bindable("image"), // "image" | "grid"
     canExport = false,         // 是否有可导出的已解码栅格
+    canSaveFile = false,       // 宿主是否支持经保存对话框写文件（fileTransfer，仅桌面端）
+    onSavePng = () => {},
     onExportJson = () => {},
     onCopyMarkdown = () => {},
   } = $props();
 
-  let open = $state(false);  // 复制下拉是否展开
+  let open = $state(false);  // 导出下拉是否展开
   let rootEl = $state(null); // 组件根（bind:this），用于点击外部关闭
 
   // 下拉展开期间：点击组件外部或按 Esc 收起；卸载监听随 effect 自动清理。
@@ -61,7 +63,7 @@
         aria-haspopup="menu" aria-expanded={open}
         onclick={() => (open = !open)}
       >
-        {tr("copy")}
+        {tr("export")}
         <svg class="caret" width="9" height="6" viewBox="0 0 9 6" aria-hidden="true">
           <path
             d="M1.5 1.5 L4.5 4.5 L7.5 1.5"
@@ -72,6 +74,10 @@
       </button>
       {#if open}
         <div class="export-menu-list" role="menu">
+          {#if canSaveFile}
+            <button type="button" role="menuitem" title={tr("savePngHint")}
+              onclick={() => run(onSavePng)}>{tr("savePng")}</button>
+          {/if}
           <button type="button" role="menuitem" title={tr("copyJsonHint")}
             onclick={() => run(onExportJson)}>{tr("copyJson")}</button>
           <button type="button" role="menuitem" title={tr("copyMarkdownHint")}

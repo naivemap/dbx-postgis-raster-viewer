@@ -14,7 +14,7 @@
    * 否则像元值表的滚动高度链失效。
    */
   import { onMount } from "svelte";
-  import { onContext, canQueryData, queryData, DataAccessError } from "./lib/host.mjs";
+  import { onContext, canQueryData, queryData, canFileTransfer, saveBytes, DataAccessError } from "./lib/host.mjs";
   import { analyzeResult, buildRasters } from "./lib/analyze.mjs";
   import { decodeCached } from "./lib/raster-cache.mjs";
   import { isDecodeOverBudget } from "./lib/budget.mjs";
@@ -22,10 +22,11 @@
   import { tr } from "./i18n.mjs";
   import {
     makeProbeText, renderBandIndices, stripTrailingSemicolon,
-    datasetName, parseInvalidValues,
+    datasetName, parseInvalidValues, stretchRange,
   } from "./shared.mjs";
+  import { renderBandToRGBA } from "./lib/raster-render.mjs";
   import {
-    buildExportJson, buildStatsMarkdown,
+    worldFileText, buildExportJson, buildStatsMarkdown, exportBaseName,
   } from "./lib/export.mjs";
   import DatasetList from "./components/DatasetList.svelte";
   import ImageView from "./components/ImageView.svelte";
@@ -258,7 +259,61 @@
 
   // ---------------------------------------------------------------- 导出
 
-  /** 复制元数据、分波段统计与直方图 JSON 到剪贴板（宿主沙箱无下载通道，导出统一走剪贴板）。 */
+  /** 浏览器 canvas 单边安全上限（Safari/iOS 最保守值；超出时 putImageData 会被静默截断）。 */
+  const CANVAS_MAX_DIM = 16384;
+
+  /** 当前数据集的导出文件名主体（非法字符替换为下划线）。 */
+  function baseName() {
+    return exportBaseName(dataset ? datasetName(dataset, metaSource) : "raster");
+  }
+
+  /**
+   * 按当前波段/色带/拉伸渲染，经宿主原生保存对话框写入 PNG 与同名 .pngw 世界文件。
+   * 沙箱 iframe 无 allow-downloads，a[download] 会被静默丢弃——文件统一走
+   * fileTransfer 桥（beginSave → 分块 write → finish）。用户在对话框取消
+   * 属正常流程，静默返回；仅 Web/旧宿主（canSaveFile 已隐藏入口）的防御分支。
+   */
+  async function savePng() {
+    const r = raster;
+    if (!r) return;
+    try {
+      const bandData = r.bands[band];
+      if (!bandData) return;
+      const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
+      const out = renderBandToRGBA(r, band, { min, max, ramp, invalidSet });
+      if (out.width > CANVAS_MAX_DIM || out.height > CANVAS_MAX_DIM) {
+        setNotice(tr("savePngTooLarge", { width: out.width, height: out.height, limit: CANVAS_MAX_DIM }));
+        return;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = out.width;
+      canvas.height = out.height;
+      canvas.getContext("2d").putImageData(new ImageData(out.data, out.width, out.height), 0, 0);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) {
+        setNotice(tr("saveFailed"));
+        return;
+      }
+      const name = baseName();
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const result = await saveBytes({ name: `${name}.png`, contentType: "image/png", bytes });
+      if (result !== "saved") return; // 用户取消；unsupported 已由菜单显隐兜底
+      setNotice(tr("saveDone", { name: `${name}.png` }), false);
+      // 同名世界文件（GIS 配准用）：第二个保存对话框；取消或失败不掩盖 PNG 已保存。
+      const world = worldFileText(r);
+      if (world) {
+        await saveBytes({
+          name: `${name}.pngw`,
+          contentType: "text/plain;charset=utf-8",
+          bytes: new TextEncoder().encode(world),
+        }).catch(() => {});
+      }
+    } catch (error) {
+      setNotice(`${tr("saveFailed")}: ${error?.message ?? error}`);
+    }
+  }
+
+  /** 复制元数据、分波段统计与直方图 JSON 到剪贴板。 */
   async function exportJson() {
     const r = raster;
     if (!r) return;
@@ -406,6 +461,8 @@
         <ViewToolbar
           bind:view
           canExport={!!raster}
+          canSaveFile={!!raster && canFileTransfer()}
+          onSavePng={savePng}
           onExportJson={exportJson}
           onCopyMarkdown={copyMarkdown}
         />

@@ -123,6 +123,60 @@ export async function queryData(request) {
 }
 
 /**
+ * 宿主文件传输桥（window.dbxPlugin.fileTransfer，仅桌面端）。
+ *
+ * 沙箱 iframe 没有 allow-downloads，a[download] + blob 会被静默丢弃；
+ * 桌面宿主改经此桥分块写入用户在原生保存对话框中选择的文件。句柄
+ * 只在用户明确同意后打开，插件侧拿到的只是不透明 id。Web 宿主与旧版
+ * 宿主下整个命名空间是 undefined —— 调用方必须先能力检测再降级。
+ */
+export function fileTransfer() {
+  const bridge = host()?.fileTransfer;
+  return bridge && typeof bridge.beginSave === "function" ? bridge : undefined;
+}
+
+/** 当前宿主是否支持经原生保存对话框写文件（仅桌面端宿主）。 */
+export function canFileTransfer() {
+  return fileTransfer() !== undefined;
+}
+
+/**
+ * 经宿主保存对话框把字节写入用户选择的本地文件（分块传输）。
+ *
+ * beginSave 返回宿主建议的分块大小（1 MiB，桥硬上限 8 MiB），大文件
+ * 也不会整体进内存。用户取消（resolve null）与宿主不支持都按正常流程
+ * 返回，不算错误；真正的传输失败抛原始错误，并已尽力丢弃句柄——写句
+ * 柄占宿主共享的 64 槽注册表，不能等用户重试来释放。
+ *
+ * @param {{name?: string, contentType?: string, bytes: Uint8Array}} options
+ * @returns {Promise<"saved" | "cancelled" | "unsupported">}
+ */
+export async function saveBytes({ name, contentType, bytes }) {
+  const bridge = fileTransfer();
+  if (!bridge) return "unsupported";
+  const target = await bridge.beginSave({ name, contentType, size: bytes.byteLength });
+  if (!target) return "cancelled";
+  try {
+    const chunkBytes = Math.min(
+      8 * 1024 * 1024,
+      Math.max(1, Number(target.chunkBytes) || 1024 * 1024),
+    );
+    for (let offset = 0; offset < bytes.byteLength; offset += chunkBytes) {
+      await bridge.write(target.handleId, offset, bytes.subarray(offset, offset + chunkBytes));
+    }
+    await bridge.finish(target.handleId);
+    return "saved";
+  } catch (error) {
+    try {
+      await bridge.cancel(target.handleId);
+    } catch {
+      /* 丢弃句柄失败不掩盖原始错误 */
+    }
+    throw error;
+  }
+}
+
+/**
  * 列出宿主连接（需 host.connections:read 权限；无宿主 / 失败返回空数组）。
  * 条目形状：{ id, name, dbType, connected, database, schema }。
  */
