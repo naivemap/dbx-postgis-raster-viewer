@@ -7,6 +7,7 @@ DBX 插件：PostGIS 栅格结果视图。客户端解码 WKB Raster，提供影
 ```bash
 pnpm install    # 安装依赖
 pnpm dev        # 启动 Vite 开发服务器（无宿主环境时进入外部 WKB 输入页，支持热更新）
+pnpm dev:host   # 启动 dbx-plugin dev 宿主（需全局安装 @dbx-app/plugin-cli，Node 22+；自动 build:dev 后监听重建，在沙箱 iframe 中带宿主桥调试）
 pnpm test       # 框架无关单元测试（node tools/selftest.mjs，仅依赖 Node，零额外安装）
 pnpm build      # vite build 输出到 ui/，再调用 dbx-plugin package 打包 dist/ 中的 .dbxp 候选包
 ```

@@ -6,7 +6,10 @@
   "packageManager": "pnpm@11.22.0",
   "scripts": {
     "dev": "vite",
+    "dev:host": "dbx-plugin dev --path .",
     "build": "vite build && dbx-plugin package . --target universal",
+    "build:dev": "vite build --mode dbx-dev",
+    "build:dev:watch": "vite build --mode dbx-dev --watch",
     "test": "node tools/selftest.mjs"
   },
   "devDependencies": {

@@ -2,3 +2,7 @@ schema_version = 1
 
 [package]
 include = ["assets", "ui"]
+
+[dev]
+ui_build = ["npm", "run", "build:dev"]
+ui_watch = ["npm", "run", "build:dev:watch"]
