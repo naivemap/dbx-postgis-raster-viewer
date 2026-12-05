@@ -52,7 +52,12 @@ export function worldFileText(raster) {
 
 /**
  * 像元值 CSV：表头 row,col,band_1..band_N（行列号 1 基，与像元值表一致）。
- * nodata（解码层已归一为 NaN）与业务哨兵值留空，便于下游按缺失值处理。
+ * nodata（解码层已归一为 NaN）、±Infinity（浮点上溢的无效像元）与业务哨兵值
+ * 均留空，便于下游按缺失值处理。
+ *
+ * 拼接方式：所有字段作为片段 push 进同一数组、末尾单次 join("")——引擎对纯
+ * 字符串数组的 join 做单次分配优化，相比逐像元 join 再整体 join 少一份完整
+ * 文本副本与大栅格下数量级的临时数组。
  *
  * @param {object} raster decodeRasterWkb 输出
  * @param {object} [options]
@@ -65,19 +70,19 @@ export function pixelsToCsv(raster, { invalidValues = null } = {}) {
     ? invalidValues
     : (invalidValues ? new Set(invalidValues) : null);
   const headers = ["row", "col", ...raster.bands.map((_, i) => `band_${i + 1}`)];
-  const lines = [headers.join(",")];
+  const parts = [headers.join(","), "\n"];
   for (let row = 0; row < raster.height; row += 1) {
     for (let col = 0; col < raster.width; col += 1) {
       const offset = row * raster.width + col;
-      const cells = [row + 1, col + 1];
+      parts.push(row + 1, ",", col + 1);
       for (const band of raster.bands) {
         const v = band.values[offset];
-        cells.push(Number.isNaN(v) || (invalidSet && invalidSet.has(v)) ? "" : v);
+        parts.push(",", Number.isNaN(v) || invalidSet?.has(v) ? "" : num(v));
       }
-      lines.push(cells.join(","));
+      parts.push("\n");
     }
   }
-  return `${lines.join("\n")}\n`;
+  return parts.join("");
 }
 
 /**
@@ -91,9 +96,11 @@ export function pixelsToCsv(raster, { invalidValues = null } = {}) {
  * @param {object} [options]
  * @param {Set<number>|number[]|null} [options.invalidValues] 业务哨兵值集合
  * @param {object|null} [options.source] 数据来源描述（数据集名、列、行等），原样写入
+ * @param {string} [options.exportedAt] 覆盖导出时间戳（ISO 串）；缺省取当前时间。
+ *   注入化便于单测做全量快照断言，运行时无需传入
  * @returns {object|null} 可直接 JSON.stringify 的对象
  */
-export function buildExportJson(raster, { invalidValues = null, source = null } = {}) {
+export function buildExportJson(raster, { invalidValues = null, source = null, exportedAt = null } = {}) {
   if (!raster) return null;
   const invalidSet = invalidValues instanceof Set
     ? invalidValues
@@ -129,7 +136,7 @@ export function buildExportJson(raster, { invalidValues = null, source = null } 
   });
 
   return {
-    exportedAt: new Date().toISOString(),
+    exportedAt: exportedAt ?? new Date().toISOString(),
     source: source ?? null,
     raster: {
       width: raster.width,
@@ -180,10 +187,15 @@ export function buildStatsMarkdown(raster) {
   return lines.join("\n");
 }
 
-/** 导出文件名：把数据集名中的路径/空白等非法字符替换为下划线。 */
+/**
+ * 导出文件名：把数据集名中的路径/空白等非法字符替换为下划线，限长 80 字符
+ * （避免触碰文件系统 255 字节名长限制，给扩展名与多次下载留余量）。
+ */
 export function exportBaseName(name) {
   const cleaned = String(name ?? "")
     .replace(/[\\/:*?"<>|\s]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80)
+    .replace(/_+$/, "");
   return cleaned || "raster";
 }

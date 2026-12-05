@@ -724,6 +724,11 @@ check("export CSV", pixelsToCsv(exportRaster), "row,col,band_1\n1,1,\n1,2,5\n");
 check("export CSV 哨兵值留空", pixelsToCsv(exportRaster, { invalidValues: new Set([5]) }),
   "row,col,band_1\n1,1,\n1,2,\n");
 check("export CSV 空输入", pixelsToCsv(null), "");
+const infRaster = decodeRasterWkb(buildWkbRaster({
+  width: 2, height: 1,
+  bands: [{ pixelType: "32BF", hasNodata: false, values: [Infinity, 5] }],
+}));
+check("export CSV Infinity 留空", pixelsToCsv(infRaster), "row,col,band_1\n1,1,\n1,2,5\n");
 
 const exportJson = buildExportJson(exportRaster, { source: { name: "tile", column: "rast", row: 0 } });
 check("export JSON 元数据", [exportJson.raster.width, exportJson.raster.height, exportJson.raster.srid], [2, 1, 4326]);
@@ -735,6 +740,8 @@ check("export JSON 直方图", [
   exportJson.bands[0].histogram.valid,
 ], [1, [1], 1]);
 check("export JSON 来源", exportJson.source, { name: "tile", column: "rast", row: 0 });
+check("export JSON exportedAt 注入", buildExportJson(exportRaster, { exportedAt: "2026-01-01T00:00:00.000Z" }).exportedAt,
+  "2026-01-01T00:00:00.000Z");
 check("export JSON 空输入", buildExportJson(null), null);
 
 const exportMd = buildStatsMarkdown(exportRaster);
@@ -745,6 +752,8 @@ check("export Markdown 空输入", buildStatsMarkdown(null), "");
 check("export 文件名 非法字符", exportBaseName("id: 42/rast"), "id_42_rast");
 check("export 文件名 空值回落", exportBaseName(""), "raster");
 check("export 文件名 纯非法回落", exportBaseName("///"), "raster");
+check("export 文件名 限长 80", exportBaseName("a".repeat(120)).length, 80);
+check("export 文件名 限长截断后去尾下划线", exportBaseName(`${"a".repeat(78)}//`), "a".repeat(78));
 
 // ---------------------------------------------------------------- 解码预算
 

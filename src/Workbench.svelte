@@ -238,6 +238,9 @@
 
   // ---------------------------------------------------------------- 导出
 
+  /** 浏览器 canvas 单边安全上限（Safari/iOS 最保守值；超出时 putImageData 会被静默截断）。 */
+  const CANVAS_MAX_DIM = 16384;
+
   /** 当前数据集的导出文件名主体（非法字符替换为下划线）。 */
   function baseName() {
     return exportBaseName(dataset ? datasetName(dataset, metaSource) : "raster");
@@ -266,6 +269,10 @@
       const invalidSet = parseInvalidValues(invalidValues);
       const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
       const out = renderBandToRGBA(r, band, { min, max, ramp, invalidValues: invalidSet });
+      if (out.width > CANVAS_MAX_DIM || out.height > CANVAS_MAX_DIM) {
+        setNotice(tr("exportPngTooLarge", { width: out.width, height: out.height, limit: CANVAS_MAX_DIM }));
+        return;
+      }
       const canvas = document.createElement("canvas");
       canvas.width = out.width;
       canvas.height = out.height;
@@ -287,50 +294,51 @@
     }
   }
 
-  /** 导出全部像元与波段为 CSV（nodata / 业务哨兵值留空）。 */
-  function exportCsv() {
-    const r = raster;
-    if (!r) return;
+  /**
+   * 同步导出骨架：构造 → 下载 → 成功提示；异常统一失败提示。
+   * build(raster) 返回 { blob, name }，只保留各格式的实质差异。
+   */
+  function runExport(build) {
+    if (!raster) return;
     try {
-      const csv = pixelsToCsv(r, { invalidValues: parseInvalidValues(invalidValues) });
-      const name = `${baseName()}.csv`;
-      download(new Blob([csv], { type: "text/csv;charset=utf-8" }), name);
+      const { blob, name } = build(raster);
+      download(blob, name);
       setNotice(tr("exportDone", { name }), false);
     } catch (error) {
       setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
     }
   }
 
+  /** 导出全部像元与波段为 CSV（nodata / 业务哨兵值留空）。 */
+  function exportCsv() {
+    runExport((r) => {
+      const csv = pixelsToCsv(r, { invalidValues: parseInvalidValues(invalidValues) });
+      return { blob: new Blob([csv], { type: "text/csv;charset=utf-8" }), name: `${baseName()}.csv` };
+    });
+  }
+
   /** 导出元数据、分波段统计与直方图为 JSON。 */
   function exportJson() {
-    const r = raster;
-    if (!r) return;
-    try {
+    runExport((r) => {
       const json = buildExportJson(r, {
         invalidValues: parseInvalidValues(invalidValues),
         source: dataset
           ? { name: datasetName(dataset, metaSource), column: dataset.column, row: dataset.rowIndex }
           : null,
       });
-      const name = `${baseName()}.json`;
-      download(new Blob([JSON.stringify(json, null, 2)], { type: "application/json" }), name);
-      setNotice(tr("exportDone", { name }), false);
-    } catch (error) {
-      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
-    }
+      return {
+        blob: new Blob([JSON.stringify(json, null, 2)], { type: "application/json" }),
+        name: `${baseName()}.json`,
+      };
+    });
   }
 
   /** 导出分波段统计表为 Markdown（便于粘贴到文档/报告）。 */
   function exportMarkdown() {
-    const r = raster;
-    if (!r) return;
-    try {
-      const name = `${baseName()}-stats.md`;
-      download(new Blob([buildStatsMarkdown(r)], { type: "text/markdown;charset=utf-8" }), name);
-      setNotice(tr("exportDone", { name }), false);
-    } catch (error) {
-      setNotice(`${tr("exportFailed")}: ${error?.message ?? error}`);
-    }
+    runExport((r) => ({
+      blob: new Blob([buildStatsMarkdown(r)], { type: "text/markdown;charset=utf-8" }),
+      name: `${baseName()}-stats.md`,
+    }));
   }
 
   // ------------------------------------------------------------- 重新取数
