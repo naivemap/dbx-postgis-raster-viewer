@@ -30,7 +30,7 @@ import {
   isDecodeOverBudget, DECODE_MAX_CELLS, DECODE_MAX_BYTES,
 } from "../src/lib/budget.mjs";
 import {
-  computeHistogram, HISTOGRAM_BINS, HISTOGRAM_SAMPLE_CAP,
+  computeHistogram, HISTOGRAM_SAMPLE_CAP,
 } from "../src/lib/histogram.mjs";
 import { buildCellWindow, formatCell } from "../src/lib/grid-table.mjs";
 import {
@@ -438,7 +438,33 @@ check("percentile 全无效", bandPercentile({ values: Float64Array.from([NaN]) 
 
 // ---------------------------------------------------------------- 直方图
 
-check("histogram 默认常量", [HISTOGRAM_BINS, HISTOGRAM_SAMPLE_CAP], [64, 200_000]);
+check("histogram 默认抽样上限", HISTOGRAM_SAMPLE_CAP, 200_000);
+
+// 缺省 bins：与 PostGIS ST_Histogram 启发式一致（<30 平方根选择，否则 Sturges）
+const autoSmall = computeHistogram({
+  values: Float64Array.from([0, 1, 2, 3]),
+  stats: { min: 0, max: 3 },
+});
+check("histogram 自动分箱 sqrt", [autoSmall.bins, autoSmall.valid], [2, 4]);
+const autoLarge = computeHistogram({
+  values: Float64Array.from({ length: 100 }, (_, i) => i),
+  stats: { min: 0, max: 99 },
+});
+check("histogram 自动分箱 Sturges", [autoLarge.bins, autoLarge.valid], [8, 100]);
+const autoInvalid = computeHistogram({
+  values: Float64Array.from([1, NaN, 9999, 3]),
+  stats: { min: 1, max: 3 },
+}, { invalidSet: new Set([9999]) });
+check("histogram 自动分箱排除无效", [autoInvalid.bins, autoInvalid.valid], [2, 2]);
+check("histogram 自动分箱全无效", computeHistogram(
+  { values: Float64Array.from([NaN, NaN]), stats: { min: 0, max: 1 } },
+).bins, 0);
+// 抽样后按命中数取启发式（10 像元、cap 5 → 采样 5 个 → ceil(sqrt(5)) = 3）
+const autoSampled = computeHistogram({
+  values: Float64Array.from({ length: 10 }, (_, i) => i),
+  stats: { min: 0, max: 9 },
+}, { sampleCap: 5 });
+check("histogram 自动分箱按抽样数", autoSampled.bins, 3);
 
 const histBand = {
   values: Float64Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]),

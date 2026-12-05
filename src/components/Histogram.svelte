@@ -6,7 +6,7 @@
    * 结果按「数据集 + 波段 + 附加无效值」缓存（WeakMap 跟随 raster 生命周期），
    * 切换波段/无效值才重算；抽样上限见 lib/histogram.mjs。
    */
-  import { computeHistogram, HISTOGRAM_BINS } from "../lib/histogram.mjs";
+  import { computeHistogram } from "../lib/histogram.mjs";
   import { stretchRange, fmt } from "../shared.mjs";
   import { tr } from "../i18n.mjs";
 
@@ -94,7 +94,6 @@
     let result = cache.get(cacheKey);
     if (!result) {
       result = computeHistogram(bandData, {
-        bins: HISTOGRAM_BINS,
         range,
         invalidSet: invalidS,
         clip: Boolean(zoom),
