@@ -171,18 +171,17 @@ export function buildStatsMarkdown(raster) {
     `| ${header.map(() => "---").join(" | ")} |`,
   ];
   for (const band of raster.bands) {
-    lines.push(`| ${
-      [
-        band.index + 1,
-        band.pixelType,
-        mdNum(band.stats.min),
-        mdNum(band.stats.max),
-        mdNum(band.stats.mean),
-        mdNum(band.stats.stddev),
-        band.stats.count,
-        band.stats.nodataCount,
-      ].join(" | ")
-    } |`);
+    const cells = [
+      band.index + 1,
+      band.pixelType,
+      mdNum(band.stats.min),
+      mdNum(band.stats.max),
+      mdNum(band.stats.mean),
+      mdNum(band.stats.stddev),
+      band.stats.count,
+      band.stats.nodataCount,
+    ];
+    lines.push(`| ${cells.join(" | ")} |`);
   }
   return lines.join("\n");
 }

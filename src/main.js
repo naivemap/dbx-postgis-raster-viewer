@@ -67,6 +67,6 @@ if (isResultView) {
   const { default: Workbench } = await import("./Workbench.svelte");
   mount(Workbench, { target, props: { context } });
 } else {
-    const { default: InputPage } = await import("./InputPage.svelte");
-    mount(InputPage, { target });
-  }
+  const { default: InputPage } = await import("./InputPage.svelte");
+  mount(InputPage, { target });
+}

@@ -3,7 +3,7 @@
 :root {
   color-scheme: light dark;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  /* 设计令牌：浅灰画布底 + 白色卡片 + 薄荷绿选中态（对齐 postgis-viewer 栅格视图参考） */
+  /* 设计令牌：浅灰画布底 + 白色卡片 + 薄荷绿选中态 */
   --pv-app: color-mix(in srgb, CanvasText 5%, Canvas);
   --pv-card: Canvas;
   --pv-text: CanvasText;
@@ -147,18 +147,7 @@ select {
   color: var(--pv-muted); flex: none;
 }
 
-/* 左栏：数据源信息 + 数据集列表 */
-.source-info {
-  flex: none; margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;
-  padding: 8px 10px; border-radius: 5px; background: var(--pv-surface);
-  font-size: 11px;
-}
-.source-info dt { color: var(--pv-muted); white-space: nowrap; }
-.source-info dd {
-  margin: 0; text-align: right; font-variant-numeric: tabular-nums;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-
+/* 左栏：数据集列表 */
 .dataset-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: grid; gap: 4px; align-content: start; }
 .dataset-item {
   display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center;
@@ -232,7 +221,7 @@ select {
   background: var(--pv-surface);
 }
 
-/* 行列号定位（对齐 postgis-viewer 的跳转控件） */
+/* 行列号定位 */
 .jump { flex: none; display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--pv-muted); }
 .jump input {
   width: 60px; font: inherit; font-size: 11.5px; padding: 2px 5px;
@@ -258,11 +247,8 @@ select {
 }
 .grid__spacer { position: absolute; top: 0; left: 0; pointer-events: none; }
 .grid__layer { position: absolute; top: 0; left: 0; }
-/* 像元值表（PixelGrid 双向虚拟化：spacer 恒定撑出总滚动范围，layer 仅承载
-   可见窗口内的绝对定位单元格；滚动全程 spacer 尺寸不变，无滚动锚定问题。
-   表头「冻结」由 JS 把表头单元格锚在 scrollLeft/scrollTop 上实现；
-   行列号与 PostGIS 像元坐标一致从 1 起，居中、不加粗；
-   值单元格 hover 浅灰、点击 is-active 薄荷绿描边固定高亮） */
+/* 单元格：行列号与 PostGIS 像元坐标一致从 1 起，居中、不加粗；
+   值单元格 hover 浅灰、点击 is-active 薄荷绿描边固定高亮 */
 .grid__cell {
   position: absolute; box-sizing: border-box; display: flex; align-items: center;
   justify-content: flex-end; padding: 0 8px; overflow: hidden;
@@ -479,7 +465,7 @@ table.stats th.current, table.stats td.current { background: var(--pv-accent-sof
 .hist-empty { padding: 18px 0; text-align: center; font-size: 11px; color: var(--pv-muted); }
 
 /* 空态 / 等待态 */
-.wb-empty, .wb-loading {
+.wb-empty {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; padding: 40px; text-align: center;
 }
@@ -489,7 +475,6 @@ table.stats th.current, table.stats td.current { background: var(--pv-accent-sof
   margin: 0; padding: 10px 14px; border-radius: 8px; font-size: 12px; text-align: left;
   background: var(--pv-surface); border: 1px solid var(--pv-border); overflow-x: auto; max-width: 90%;
 }
-.wb-empty .spacer { height: 8px; }
 
 /* ---------------------------------------------------------------- 输入页 */
 
@@ -540,7 +525,7 @@ textarea {
 /* InputPage → Workbench 直通：补齐 body.wb-mode 下 #app 的高度链
    （#workbench 的 flex:1 需要 flex 父级逐级传导到视口）。 */
 body.wb-mode #app { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.input-wb-bar { 
+.input-wb-bar {
   flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px;
   border-bottom: 1px solid var(--pv-border);
   background: var(--pv-surface);

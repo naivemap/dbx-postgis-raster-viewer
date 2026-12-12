@@ -12,7 +12,7 @@
 
   let { rasters = [], active = -1, ramp = "gray", onSelect } = $props();
 
-  /** 缩略图进入视口后解码渲染一次（与旧实现一致：用当时的色带，之后不追新）。 */
+  /** 缩略图进入视口后按进入时的色带解码渲染一次，之后不追新。 */
   function thumb(node) {
     const root = node.closest(".dataset-list");
     const observer = new IntersectionObserver((entries) => {
@@ -66,7 +66,7 @@
       >
         <div class="dataset-thumb" data-index={index} use:thumb></div>
         <div class="dataset-info">
-          <div class="dataset-name">{datasetName(dataset, meta)}</div>
+          <div class="dataset-name">{datasetName(dataset)}</div>
           <div class="dataset-sub">{sub}</div>
         </div>
       </button>

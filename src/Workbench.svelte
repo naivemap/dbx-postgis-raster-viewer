@@ -135,8 +135,7 @@
       return;
     }
 
-    const analysis = analyzeResult(result);
-    const { rasterColumns, geometryColumns } = analysis;
+    const { rasterColumns, geometryColumns } = analyzeResult(result);
     if (rasterColumns.length === 0) {
       const onlyGeometry = geometryColumns.length > 0;
       emptyState = {
@@ -148,10 +147,6 @@
     }
 
     rasters = buildRasters(result, rasterColumns);
-    console.debug("[raster-view] analysis:", {
-      kinds: analysis.columns.map((c) => `${c.name}:${c.kind}`),
-      datasets: rasters.length,
-    });
     if (rasters.length === 0) {
       emptyState = { title: tr("noRasterTitle"), body: tr("noRasterBody"), hint: tr("emptyHint") };
       return;
@@ -252,7 +247,7 @@
       : "";
   }
 
-  /** 像元值表 hover：仅更新读数行（与表头一致，全波段值）。 */
+  /** 像元值表 hover：仅更新读数行（显示当前渲染波段值）。 */
   function onGridHover({ col, row }) {
     if (raster) probeText = makeProbeText(raster, col, row, probeBands);
   }
@@ -263,9 +258,9 @@
     if (raster) probeText = makeProbeText(raster, col, row, probeBands);
   }
 
-  /** 像元值表 leave：回落到选中像元读数；未选中则清空（展示页签提示）。 */
+  /** 像元值表 leave：回落到固定的高亮像元读数；未选中则清空（展示页签提示）。 */
   function onGridLeave(cell) {
-    probeText = cell && raster ? makeProbeText(raster, cell.col, cell.row) : "";
+    probeText = cell && raster ? makeProbeText(raster, cell.col, cell.row, probeBands) : "";
   }
 
   /** 行列号定位：输入 col/row（1 基），切到像元值表并滚动高亮。 */
@@ -291,14 +286,15 @@
 
   /** 当前数据集的导出文件名主体（非法字符替换为下划线）。 */
   function baseName() {
-    return exportBaseName(dataset ? datasetName(dataset, metaSource) : "raster");
+    return exportBaseName(dataset ? datasetName(dataset) : "raster");
   }
 
   /**
    * 按当前渲染模式（单波段色带 / RGB 合成）渲染，经宿主原生保存对话框写入 PNG
    * 与同名 .pngw 世界文件。沙箱 iframe 无 allow-downloads，a[download] 会被静默
    * 丢弃——文件统一走 fileTransfer 桥（beginSave → 分块 write → finish）。
-   * 用户在对话框取消属正常流程，静默返回；仅 Web/旧宿主（canSaveFile 已隐藏入口）的防御分支。
+   * 用户在对话框取消属正常流程，静默返回；Web / 旧宿主已在菜单层隐藏入口，
+   * 走到这里仅作防御性返回。
    */
   async function savePng() {
     const r = raster;
@@ -346,7 +342,7 @@
       const json = buildExportJson(r, {
         invalidSet,
         source: dataset
-          ? { name: datasetName(dataset, metaSource), column: dataset.column, row: dataset.rowIndex }
+          ? { name: datasetName(dataset), column: dataset.column, row: dataset.rowIndex }
           : null,
       });
       await copyText(JSON.stringify(json, null, 2));

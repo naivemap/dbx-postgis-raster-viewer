@@ -4,7 +4,7 @@
  * result-view 收到的快照只有 { columns, rows, truncated }（加 context 根上的
  * connectionId / database / schema / sql）——没有 column_types，也没有
  * spatial_values。列类型只能从值本身恢复：
- *   - raster    → WKB Raster 头部严格校验（lib/wkb-raster.mjs 的 rasterMetaFromWkb）
+ *   - raster    → WKB Raster 头部嗅探（lib/wkb-raster.mjs 的 rasterMetaFromHexHead）
  *   - geometry  → WKT / EWKT / hex-EWKB 嗅探（仅为识别出来并让路给内置预览）
  *
  * raster WKB 与 EWKB 同为 hex 传输，靠二进制头区分：raster 第 2-3 字节是
@@ -59,9 +59,9 @@ export function sniffSpatialValue(raw) {
 }
 
 /**
- * EWKB 头嗅探：首字节端序（0/1）+ 接下来 4 字节小端/大端 u32 类型码。
- * 低 6 位为几何类型（1-7）；高位仅允许 SRID(0x80000000) / Z(0x80000000 之外
- * 的 ISO 位)——宽松处理，只排除哈希/UUID 误判。
+ * EWKB 头嗅探：首字节端序（0/1）+ 4 字节类型码。
+ * 低 28 位为几何类型（1-7），高 4 位是 Z / M / SRID 标志；标志位宽松放行
+ * 到 0xe，只排除哈希 / UUID 误判。
  */
 function isEwkbHeader(hex) {
   const byteOrder = parseInt(hex.slice(0, 2), 16);
@@ -83,8 +83,7 @@ function isEwkbHeader(hex) {
 /**
  * 分析结果快照的每一列。
  * @param {{columns: string[], rows: unknown[][]}} result
- * @returns {{columns: Array<{index:number,name:string,kind:string,samples:number,
- *   srid:number|null,raster:object|null}>,
+ * @returns {{columns: Array<{index:number,name:string,kind:string,samples:number}>,
  *   geometryColumns: number[], rasterColumns: number[]}}
  */
 export function analyzeResult(result) {
@@ -122,14 +121,14 @@ function analyzeColumn(name, index, rows) {
   if (rasterHits > 0) kind = KIND.RASTER;
   else if (geometryHits > 0) kind = KIND.GEOMETRY;
 
-  return { index, name: name ?? `col_${index}`, kind, samples: viewed, raster: null };
+  return { index, name: name ?? `col_${index}`, kind, samples: viewed };
 }
 
 /**
- * 收集结果集中每个 raster 单元格为一个"数据集"。
+ * 收集结果集中每个 raster 单元格为一个「数据集」。
  * 同一行的非 raster 标量字段挂在 attributes 上，供数据集列表展示。
  * @returns {Array<{id:string,rowIndex:number,columnIndex:number,column:string,
- *   hex:string,attributes:Object<string,*>}>}
+ *   hex:string,meta:object,attributes:Object<string,*>}>}
  */
 export function buildRasters(result, rasterColumnIndices) {
   const rows = result?.rows ?? [];

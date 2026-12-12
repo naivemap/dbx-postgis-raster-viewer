@@ -19,15 +19,14 @@
   let unmountWorkbench = null;
   let fileEl = $state(null);
   let dragover = $state(false);
-  let mode = $state(!!host() && canQueryData() ? "sql" : "wkb"); // "wkb" | "sql"
+  const sqlSupported = !!host() && canQueryData();
+  let mode = $state(sqlSupported ? "sql" : "wkb"); // "wkb" | "sql"
   let connections = $state([]);
   let connId = $state("");
   let sqlText = $state("");
   let sqlRunning = $state(false);
   let sqlError = $state("");
   let wbSourceHint = $state("");
-
-  const sqlSupported = !!host() && canQueryData();
 
   onMount(() => {
     document.body.classList.add("input-mode");
@@ -42,8 +41,8 @@
       connections = list.filter((c) => String(c?.dbType ?? "").toLowerCase().includes("postg"));
       const preferred = connections.find((c) => c?.connected) ?? connections[0];
       connId = preferred?.id ?? "";
-    } catch (e) {
-      sqlError = `连接列表获取失败：${e?.message ?? e}`;
+    } catch (error) {
+      sqlError = `连接列表获取失败：${error?.message ?? error}`;
     }
   }
 
@@ -91,9 +90,9 @@
         },
         "数据来自外部输入的 WKB；无宿主环境，重新取数不可用",
       );
-    } catch (e) {
+    } catch (error) {
       closeWorkbench();
-      workbenchError = `工作台加载失败：${e?.message ?? e}`;
+      workbenchError = `工作台加载失败：${error?.message ?? error}`;
     }
   }
 
@@ -127,11 +126,11 @@
         },
         "数据来自 SQL 查询（经宿主通道取回）；工具栏「重新取数」可重跑",
       );
-    } catch (e) {
-      if (e instanceof DataAccessError && e.needsGrant) {
+    } catch (error) {
+      if (error instanceof DataAccessError && error.needsGrant) {
         sqlError = "数据访问未授权：请在宿主弹窗中允许本插件访问该连接后重试";
       } else {
-        sqlError = `查询失败：${e?.message ?? e}`;
+        sqlError = `查询失败：${error?.message ?? error}`;
       }
     } finally {
       sqlRunning = false;
@@ -157,8 +156,8 @@
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       hex = isHexText(bytes) ? new TextDecoder().decode(bytes) : bytesToHex(bytes);
-    } catch (e) {
-      workbenchError = `文件读取失败：${e?.message ?? e}`;
+    } catch (error) {
+      workbenchError = `文件读取失败：${error?.message ?? error}`;
     }
   }
 
@@ -226,9 +225,7 @@
     for (const x of band2) { v.setInt16(o, x, true); o += 2; }
 
     const bytes = new Uint8Array(v.buffer);
-    let out = "";
-    for (const b of bytes) out += b.toString(16).padStart(2, "0");
-    return out;
+    return bytesToHex(bytes);
   }
 </script>
 
@@ -280,50 +277,50 @@
       </div>
     </section>
   {:else}
-  <section
-    class="input-card"
-    aria-label="WKB 输入区"
-    aria-dropeffect="copy"
-    class:dragover={dragover}
-    ondragover={(e) => { e.preventDefault(); dragover = true; }}
-    ondragleave={() => { dragover = false; }}
-    ondrop={onDrop}
-  >
-    <label class="sr-only" for="hex">WKB 十六进制输入</label>
-    <textarea
-      id="hex"
-      rows="5"
-      placeholder="粘贴 ST_AsBinary(rast) 的十六进制（可含 \x 前缀、空白或换行），或拖入 / 打开文件"
-      bind:value={hex}
-    ></textarea>
-    <div class="actions">
-      <button type="button" disabled={!meta} onclick={openInWorkbench}>在工作台中打开</button>
-      <button type="button" class="ghost" onclick={() => fileEl?.click()}>打开文件…</button>
-      <button
-        type="button"
-        class="ghost"
-        onclick={() => { hex = buildSampleHex(); }}
-      >载入示例（8×6 双波段）</button>
-      <input
-        type="file"
-        accept=".hex,.txt,.wkb,.bin"
-        hidden
-        bind:this={fileEl}
-        onchange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = ""; }}
-      />
-    </div>
-    <div class="input-feedback" aria-live="polite">
-      {#if summary}
-        <p class="input-ok">已识别：{summary}</p>
-      {/if}
-      {#if parseError}
-        <p class="error">{parseError}</p>
-      {/if}
-      {#if workbenchError}
-        <p class="error">{workbenchError}</p>
-      {/if}
-    </div>
-  </section>
+    <section
+      class="input-card"
+      aria-label="WKB 输入区"
+      aria-dropeffect="copy"
+      class:dragover={dragover}
+      ondragover={(e) => { e.preventDefault(); dragover = true; }}
+      ondragleave={() => { dragover = false; }}
+      ondrop={onDrop}
+    >
+      <label class="sr-only" for="hex">WKB 十六进制输入</label>
+      <textarea
+        id="hex"
+        rows="5"
+        placeholder="粘贴 ST_AsBinary(rast) 的十六进制（可含 \x 前缀、空白或换行），或拖入 / 打开文件"
+        bind:value={hex}
+      ></textarea>
+      <div class="actions">
+        <button type="button" disabled={!meta} onclick={openInWorkbench}>在工作台中打开</button>
+        <button type="button" class="ghost" onclick={() => fileEl?.click()}>打开文件…</button>
+        <button
+          type="button"
+          class="ghost"
+          onclick={() => { hex = buildSampleHex(); }}
+        >载入示例（8×6 双波段）</button>
+        <input
+          type="file"
+          accept=".hex,.txt,.wkb,.bin"
+          hidden
+          bind:this={fileEl}
+          onchange={(e) => { void loadFile(e.target.files?.[0]); e.target.value = ""; }}
+        />
+      </div>
+      <div class="input-feedback" aria-live="polite">
+        {#if summary}
+          <p class="input-ok">已识别：{summary}</p>
+        {/if}
+        {#if parseError}
+          <p class="error">{parseError}</p>
+        {/if}
+        {#if workbenchError}
+          <p class="error">{workbenchError}</p>
+        {/if}
+      </div>
+    </section>
   {/if}
 </main>
 

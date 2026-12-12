@@ -8,8 +8,8 @@
 
 插件提供两个入口：
 
-- **栅格视图（result-view）**：查询返回 PostGIS raster 时，在结果集切换到"栅格视图"，客户端解码 WKB，提供影像渲染、像元值表格、分波段统计与直方图。
-- **工作台（workbench）**：打开 "PostGIS Raster Viewer" 工作台，可粘贴或从文件载入外部栅格 WKB 数据，或连接数据库执行 SQL 查询，进行完整渲染、统计与直方图分析。
+- **栅格视图（result-view）**：查询返回 PostGIS raster 时，在结果集切换到「栅格视图」，客户端解码 WKB，提供影像渲染、像元值表格、分波段统计与直方图。
+- **工作台（workbench）**：打开「PostGIS Raster Viewer」工作台，可粘贴或从文件载入外部栅格 WKB 数据，或连接数据库执行 SQL 查询，进行完整渲染、统计与直方图分析。
 
 ## 开发
 
@@ -46,10 +46,10 @@ pnpm build
 
 插件通过 GitHub Release 发布，并由官方插件市场 [t8y2/dbx-store](https://github.com/t8y2/dbx-store) 收录：
 
-1. 更新版本：修改 [manifest.json](file:///d:/Code/github.naivemap/dbx-postgis-raster-viewer/manifest.json) 的 `version` 与 [CHANGELOG.md](file:///d:/Code/github.naivemap/dbx-postgis-raster-viewer/CHANGELOG.md)；商店文案（名称、描述、标签、图标、权限、`releaseNotes`）需要变更时，同步修改 [.dbx-store.json](file:///d:/Code/github.naivemap/dbx-postgis-raster-viewer/.dbx-store.json)。
+1. 更新版本：修改 [manifest.json](manifest.json) 的 `version` 与 [CHANGELOG.md](CHANGELOG.md)；商店文案（名称、描述、标签、图标、权限、`releaseNotes`）需要变更时，同步修改 [.dbx-store.json](.dbx-store.json)。
 2. 本地验证：`pnpm test` 与 `pnpm build`。
 3. 创建并发布 GitHub Release，tag 使用带 `v` 前缀的语义化版本（如 `v0.2.0`），与 `manifest.json` 中的 `version` 对应。
 
-发布 Release 会触发 [plugin-release.yml](file:///d:/Code/github.naivemap/dbx-postgis-raster-viewer/.github/workflows/plugin-release.yml)，调用官方可复用工作流构建未签名的 universal `.dbxp`，并将它和 `release-candidates.json` 上传到该 Release。这个 Release 只是审核输入，不是最终安装包。
+发布 Release 会触发 [plugin-release.yml](.github/workflows/plugin-release.yml)，调用官方可复用工作流构建未签名的 universal `.dbxp`，并将它和 `release-candidates.json` 上传到该 Release。这个 Release 只是审核输入，不是最终安装包。
 
 之后 dbx-store 的同步工作流会读取公开 Release 与 `release-candidates.json`，为已注册插件创建或更新候选 PR（`candidates/<plugin-id>.json`）；维护者审核并运行签名工作流后，签名产物与 `catalog/index.json` 才会进入官方市场，插件作者不接触签名私钥。首次上架需按 [dbx-store 贡献指南](https://github.com/t8y2/dbx-store/blob/main/CONTRIBUTING.md) 提交 `publishers/` 与 `candidates/` 的 PR；`.dbx-store.json` 只用于首次上架元数据或有意更新商店列表。

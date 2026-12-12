@@ -88,8 +88,7 @@ export function computeHistogram(band, {
   let binCount;
   if (bins != null) {
     binCount = Math.max(1, Math.floor(bins) || 1);
-  }
-  else {
+  } else {
     // 先数一遍抽样后有效像元（不含 clip 裁剪，与 PostGIS stats->count 语义一致），
     // 再据此定箱数；无效像元多时不会虚增箱数。
     let sampleValid = 0;

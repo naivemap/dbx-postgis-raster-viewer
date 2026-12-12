@@ -104,7 +104,7 @@ export function rampCssGradient(key) {
 }
 
 /** 数据集显示名：优先 id/_id/name/title 属性，否则「列名[行号]」。 */
-export function datasetName(dataset, meta) {
+export function datasetName(dataset) {
   const attrs = dataset.attributes;
   const key = Object.keys(attrs).find((k) => k === "id" || k.endsWith("_id") || k === "name" || k === "title");
   if (key !== undefined) return `${attrs[key]}`;

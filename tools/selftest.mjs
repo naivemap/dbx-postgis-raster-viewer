@@ -918,7 +918,6 @@ check("budget 超像元", isDecodeOverBudget({ width: 3000, height: 2000, numBan
 check("budget 超字节", isDecodeOverBudget({ width: 100, height: 100, numBands: 1, byteLength: 16 * 1024 * 1024 }), true);
 check("budget null meta", isDecodeOverBudget(null), false);
 
-
 // ---------------------------------------------------------------- 宿主文件传输
 // Node 无 window：临时向 globalThis 挂模拟宿主桥驱动 host() 回退链，测完清理。
 
@@ -1001,7 +1000,6 @@ globalThis.window = {
 check("saveBytes 空字节成功", await saveBytes({ name: "empty", bytes: new Uint8Array(0) }), "saved");
 delete globalThis.window;
 check("fileTransfer 清理后无宿主", canFileTransfer(), false);
-
 
 // ---------------------------------------------------------------- 汇总
 

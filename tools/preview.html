@@ -12,9 +12,9 @@
   </head>
   <body>
     <!--
-      Standalone harness：伪造 window.parent.__dbxBridge（ui/lib/host.mjs 的回退路径），
+      Standalone harness：伪造 window.parent.__dbxBridge（src/lib/host.mjs 的回退路径），
       在无 DBX 的环境下驱动 result-view 工作台全链路（解码 / 影像 / 像元值表 / 直方图 / 统计）。
-      需先构建 ui/（pnpm run build:watch 或 vite build），并以静态服务器托管仓库根目录后访问本页。
+      需先构建 ui/（`pnpm build` 或 `pnpm build:dev:watch`），并以静态服务器托管仓库根目录后访问本页。
 
       Query string:
         ?size=tiny|small|large|user    栅格尺寸（user = 201×301，真实卡顿场景）
@@ -33,11 +33,10 @@
       const [WIDTH, HEIGHT] = DIMENSIONS[size] ?? DIMENSIONS.user;
 
       /**
-       * Raster WKB (hex)。布局与本插件 ui/lib/wkb-raster.mjs 解析器一致：
+       * Raster WKB (hex)。布局与本插件 src/lib/wkb-raster.mjs 解析器一致：
        *   endian(1) version(2,uint16) nBands(2,uint16) 6×f64
        *   (scaleX, scaleY, ipX, ipY, skewX, skewY) srid(4) width(2) height(2)
        *   共 61 字节；随后每波段：pixelType|标志(1) + nodata(按像元类型宽度) + 像元值。
-       * 注意与 postgis-viewer 的合成器不同（那边多一个 ipZ、nodata 固定 f64）。
        */
       function buildRasterHex(width, height, bandCount = 1, pixelTypeId = 10, seed = 0) {
         const bytesPerSample = pixelTypeId === 10 ? 4 : pixelTypeId === 11 ? 8 : pixelTypeId === 5 ? 1 : 2;

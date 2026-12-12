@@ -18,7 +18,7 @@
  *     ?B  像素数据（行主序，无对齐填充）
  *
  * 位打包类型（1BB/2BUI/4BUI）像元按 MSB 先序紧凑排列（8/4/2 像元每字节），
- * 与 PostGIS rt_band_from_wkb 的打包方式一致；out-of-db 波段的“数据”仅是
+ * 与 PostGIS rt_band_from_wkb 的打包方式一致；out-of-db 波段的「数据」仅是
  * 1 字节波段号，本解析器不支持解码但嗅探时可跳过。
  */
 
@@ -243,7 +243,7 @@ function readBandHeaders(view, header, byteLength) {
  * 单遍统计（NaN 视为无效像元，计入 nodataCount）。
  * stddev 为总体标准差（÷n）。方差用 Welford 在线算法：朴素二阶矩
  * sumSq/n − mean² 在「大偏置小波动」（如 1e9 量级、起伏仅数十）下会
- * 灾难性抵消，方差可能算成 0 甚至负数（旧实现被静默钳 0，用户看到假象）。
+ * 灾难性抵消，方差可能算成 0 甚至负数。
  */
 export function computeStats(values) {
   let min = Infinity;
@@ -271,7 +271,7 @@ export function computeStats(values) {
 
 /**
  * 波段分位数（线性插值）。像元数超过 sampleCap 时按步长抽样，
- * 避免 Sortable 大数组的开销；无有效像元返回 null。
+ * 避免排序大数组的开销；无有效像元返回 null。
  *
  * @param {object} band 含 values(Float64Array) 的波段对象
  * @param {number} p 分位点 ∈ [0,1]

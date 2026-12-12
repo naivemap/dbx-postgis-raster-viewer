@@ -4,12 +4,12 @@
  * 核心是纯函数 —— 只产出 RGBA 字节数组，不触碰 DOM，因此可以在 Node
  * 单测里直接断言；浏览器端再落位到 canvas。
  * 无效像元（nodata / NaN / 业务哨兵值）输出完全透明（alpha=0），
- * 由画布背景衬出白色；RGB 合成时任一通道无效即整像元透明。
+ * 由画布背景衬出；RGB 合成时任一通道无效即整像元透明。
  */
 
 /**
  * 预设色带：归一化位置 p ∈ [0,1] 上的 RGB 停靠点（升序）。
- * gray 兜底（与 P1 灰度一致）；其余为常用科学可视化色带。
+ * gray 兜底（默认灰度）；其余为常用科学可视化色带。
  */
 export const RAMPS = {
   gray: [
@@ -153,7 +153,7 @@ export function renderBandToRGBA(raster, bandIndex, options = {}) {
     if (Number.isNaN(v) || (invalidSet && invalidSet.has(v))) continue; // 无效像元保持 (0,0,0,0)
     const o = i * 4;
     if (gray) {
-      // 灰度路径：与 P1 行为一致（含常数波段中灰）
+      // 灰度路径：常数波段输出中灰
       const g = max - min > 0 ? Math.round(normalize(v, min, max) * 255) : 128;
       out[o] = g;
       out[o + 1] = g;
@@ -225,12 +225,4 @@ export function renderCompositeToRGBA(raster, options = {}) {
     out[o + 3] = 255;
   }
   return { width, height, data: out };
-}
-
-/** 渲染到 canvas（尺寸重置为栅格原生分辨率，CSS 负责缩放显示）。 */
-export function drawBandToCanvas(canvas, raster, bandIndex, options) {
-  const { width, height, data } = renderBandToRGBA(raster, bandIndex, options);
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext("2d").putImageData(new ImageData(data, width, height), 0, 0);
 }
