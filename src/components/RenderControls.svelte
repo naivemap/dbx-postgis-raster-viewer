@@ -3,8 +3,8 @@
    * 渲染调整：渲染模式 / 波段（单波段）/ RGB 通道（合成）/ 色带（仅单波段）/
    * 拉伸 / 无效值。band/ramp/stretch/invalidValues/mode/rgbR/rgbG/rgbB 为双向绑定。
    * nodata 值只读展示（与解码层掩膜语义一致）：单波段显示当前波段，RGB 模式
-   * 逐通道一行合并展示（任一通道掩膜都会让像元透明）；RGB 另在每个通道选择器
-   * 下方标注该通道的拉伸区间（左 min、右 max，与单波段色带一致）。
+   * 三通道合并为一行（任一通道掩膜都会让像元透明），超出时截断、悬停 title 看全；
+   * RGB 另在每个通道选择器下方标注该通道的拉伸区间（左 min、右 max，与单波段色带一致）。
    * 业务哨兵值（无效值）输入后与 nodata 一样渲染为透明。
    */
   import { onMount } from "svelte";
@@ -76,18 +76,18 @@
   });
 
   /**
-   * 多通道 nodata 分组成行：相邻通道文本相同时合并通道标签（R=G=B 灰度绑定只
-   * 留一行 "RGB …"），避免重复绑定时把同一值展示三次。返回每行一条字符串，
-   * 由模板逐行渲染 —— 多波段数值并排一行容易撑破侧栏。
+   * 多通道 nodata 合并为一行：相邻通道文本相同时合并通道标签（R=G=B 灰度绑定
+   * 只留 "RGB …"），避免重复绑定时把同一值展示三次。整行超出时由 CSS 截断，
+   * 悬停经 title 查看完整内容。
    */
-  function mergeChannelGroups(parts) {
+  function mergeChannelLabels(parts) {
     const groups = [];
     for (const part of parts) {
       const last = groups[groups.length - 1];
       if (last && last.text === part.text) last.label += part.label;
       else groups.push({ ...part });
     }
-    return groups.map((group) => `${group.label} ${group.text}`);
+    return groups.map((group) => `${group.label} ${group.text}`).join(" · ");
   }
 
   const rgbChannelParts = (project) => [rgbR, rgbG, rgbB].map((i, c) => {
@@ -95,13 +95,14 @@
     return b ? { label: "RGB"[c], text: project(b) } : null;
   }).filter(Boolean);
 
-  /** 无效值行：单波段一行，RGB 每通道一行（任一通道掩膜都会让像元透明）。 */
-  const nodataLines = $derived.by(() => {
-    if (!isRgb) return [nodataText];
-    return mergeChannelGroups(rgbChannelParts((b) => {
+  /** 无效值行：单波段显示当前波段，RGB 三通道合并为一行（任一通道掩膜都会让像元透明）。 */
+  const nodataDisplay = $derived.by(() => {
+    if (!isRgb) return nodataText;
+    const parts = rgbChannelParts((b) => {
       const active = !Number.isNaN(b.nodata) && (b.hasNodata || b.nodata !== 0);
       return active ? fmt(b.nodata) : tr("nodataNotSet");
-    }));
+    });
+    return parts.length > 0 ? mergeChannelLabels(parts) : "";
   });
 
   /** 单通道拉伸区间（与渲染用的区间一致；custom 仅单波段，故不传 customRange）。 */
@@ -220,13 +221,7 @@
 
   <div class="readonly-row">
     <span>{tr("bandNodata")}</span>
-    <span
-      class="readonly-value"
-      class:stacked={nodataLines.length > 1}
-      title={nodataLines.length > 1 ? nodataLines.join(" · ") : undefined}
-    >
-      {#each nodataLines as line}<span class="line">{line}</span>{/each}
-    </span>
+    <span class="readonly-value" title={isRgb ? nodataDisplay : undefined}>{nodataDisplay}</span>
   </div>
 
   <label>

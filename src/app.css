@@ -344,16 +344,10 @@ select {
   background: var(--pv-card); text-align: right;
 }
 .render-controls input[type="text"]::placeholder { color: var(--pv-muted); opacity: .7; }
-/* 波段 nodata 只读展示行：值落于控件列，右对齐展示 */
+/* 只读值（nodata）：值落于控件列，右对齐；多波段合并为一行，超出截断靠 title 看全 */
 .render-controls .readonly-value {
   text-align: right; color: var(--pv-muted); font-variant-numeric: tabular-nums;
-}
-/* 多波段只读值：逐通道一行右对齐，避免并排一行撑破侧栏 */
-.render-controls .readonly-value.stacked {
-  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
-}
-.render-controls .readonly-value .line {
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* 色带：渐变色块选择（.ramp-row 子项直接参与渲染控件网格） */
