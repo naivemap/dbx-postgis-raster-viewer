@@ -2,7 +2,8 @@
   /**
    * 渲染调整：渲染模式 / 波段（单波段）/ RGB 通道（合成）/ 色带（仅单波段）/
    * 拉伸 / 无效值。band/ramp/stretch/invalidValues/mode/rgbR/rgbG/rgbB 为双向绑定。
-   * 波段 nodata 值只读展示（与解码层掩膜语义一致）；
+   * nodata 值只读展示（与解码层掩膜语义一致）：单波段显示当前波段，RGB 模式
+   * 按通道合并展示（任一通道掩膜都会让像元透明）；RGB 另附各通道拉伸区间标注。
    * 业务哨兵值（无效值）输入后与 nodata 一样渲染为透明。
    */
   import { onMount } from "svelte";
@@ -73,6 +74,46 @@
     return [fmt(min), fmt(max)];
   });
 
+  /**
+   * 三通道标注合并：相邻通道文本相同时合并通道标签（如 R=G=B 灰度绑定只
+   * 显示一行 "RGB 0–255"，R=G≠B 显示 "RG … · B …"），避免重复绑定时的冗余展示。
+   */
+  function mergeChannelLabels(parts) {
+    const merged = [];
+    for (const part of parts) {
+      const last = merged[merged.length - 1];
+      if (last && last.text === part.text) last.label += part.label;
+      else merged.push({ ...part });
+    }
+    return merged.map((part) => `${part.label} ${part.text}`).join(" · ");
+  }
+
+  const rgbChannelParts = (project) => [rgbR, rgbG, rgbB].map((i, c) => {
+    const b = raster?.bands?.[i];
+    return b ? { label: "RGB"[c], text: project(b) } : null;
+  }).filter(Boolean);
+
+  /** RGB 各通道 nodata：任一通道掩膜都会让像元透明，合并展示来源。 */
+  const rgbNodataText = $derived.by(() => {
+    const parts = rgbChannelParts((b) => {
+      const active = !Number.isNaN(b.nodata) && (b.hasNodata || b.nodata !== 0);
+      return active ? fmt(b.nodata) : tr("nodataNotSet");
+    });
+    return parts.length > 0 ? mergeChannelLabels(parts) : null;
+  });
+
+  /** RGB 各通道拉伸区间标注（与渲染用的区间一致；custom 仅单波段，故不传 customRange）。 */
+  const rgbRangeText = $derived.by(() => {
+    const parts = rgbChannelParts((b) => {
+      const { min, max } = stretchRange(b, stretch, invalidSet, null);
+      return `${fmt(min)}–${fmt(max)}`;
+    });
+    return parts.length > 0 ? mergeChannelLabels(parts) : null;
+  });
+
+  /** nodata 只读行两模式共用：单波段显示当前波段，RGB 显示三通道合并。 */
+  const nodataDisplay = $derived(isRgb ? rgbNodataText : nodataText);
+
   $effect(() => {
     if (!preview) return;
     preview.width = 256;
@@ -115,6 +156,11 @@
         {/each}
       </select>
     </label>
+    <!-- RGB 各通道独立拉伸，区间标注让用户知道每个通道是怎么归一化的 -->
+    <div class="readonly-row">
+      <span>{tr("channelRanges")}</span>
+      <span class="readonly-value">{rgbRangeText ?? ""}</span>
+    </div>
   {:else}
     <label>
       <span>{tr("band")}</span>
@@ -164,12 +210,10 @@
     </select>
   </label>
 
-  {#if !isRgb}
-    <div class="readonly-row">
-      <span>{tr("bandNodata")}</span>
-      <span class="readonly-value">{nodataText}</span>
-    </div>
-  {/if}
+  <div class="readonly-row">
+    <span>{tr("bandNodata")}</span>
+    <span class="readonly-value">{nodataDisplay ?? ""}</span>
+  </div>
 
   <label>
     <span>{tr("invalidValues")}</span>

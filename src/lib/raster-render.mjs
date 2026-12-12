@@ -201,7 +201,17 @@ export function renderCompositeToRGBA(raster, options = {}) {
   const valuesR = bands[0].values;
   const valuesG = bands[1].values;
   const valuesB = bands[2].values;
-  // 热路径：零中间分配，三通道逐像元直接写入 out
+  // 热路径：零中间分配，三通道逐像元直接写入 out。拉伸区间在循环内为常量，
+  // 预计算 span 消除逐像元重复的 max−min 与 normalize 函数调用；运算顺序
+  // (v − min) / span * 255 与 normalize 完全一致，保证逐字节等价（round 边界
+  // 如 127.5 不受影响）。越界值不显式钳位 —— Uint8ClampedArray 写入时自带
+  // 钳位，与 normalize 的 [0,1] 钳位语义等价；span<=0 输出中灰 128。
+  const minR = mins[0];
+  const minG = mins[1];
+  const minB = mins[2];
+  const spanR = maxs[0] - minR;
+  const spanG = maxs[1] - minG;
+  const spanB = maxs[2] - minB;
   for (let i = 0; i < count; i += 1) {
     const r = valuesR[i];
     const g = valuesG[i];
@@ -209,9 +219,9 @@ export function renderCompositeToRGBA(raster, options = {}) {
     if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) continue; // 任一通道无效 → 整像元透明
     if (invalidSet && (invalidSet.has(r) || invalidSet.has(g) || invalidSet.has(b))) continue;
     const o = i * 4;
-    out[o] = Math.round(normalize(r, mins[0], maxs[0]) * 255);
-    out[o + 1] = Math.round(normalize(g, mins[1], maxs[1]) * 255);
-    out[o + 2] = Math.round(normalize(b, mins[2], maxs[2]) * 255);
+    out[o] = spanR > 0 ? Math.round((r - minR) / spanR * 255) : 128;
+    out[o + 1] = spanG > 0 ? Math.round((g - minG) / spanG * 255) : 128;
+    out[o + 2] = spanB > 0 ? Math.round((b - minB) / spanB * 255) : 128;
     out[o + 3] = 255;
   }
   return { width, height, data: out };

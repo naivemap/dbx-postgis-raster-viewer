@@ -138,7 +138,9 @@ export function renderCurrentToRGBA(raster, options = {}) {
     const picks = [rgb?.r ?? 0, rgb?.g ?? 1, rgb?.b ?? 2];
     const channels = picks.map((i) => raster.bands[i]);
     if (channels.some((b) => !b)) return null;
-    const ranges = channels.map((b) => stretchRange(b, stretch, invalidSet, customRange));
+    // custom 拉伸区间仅属于单波段模式；RGB 各通道独立拉伸，显式忽略 customRange
+    //（stretch === "custom" 时 stretchRange 内部自动回落 Min–Max，与 UI 层回落一致）
+    const ranges = channels.map((b) => stretchRange(b, stretch, invalidSet, null));
     return renderCompositeToRGBA(raster, {
       r: picks[0], g: picks[1], b: picks[2], ranges, invalidSet,
     });

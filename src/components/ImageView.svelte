@@ -55,13 +55,12 @@
     return () => observer.disconnect();
   });
 
-  /** 当前渲染设置下要展示的波段索引（RGB 模式为三通道去重）。 */
-  function renderedBands(r) {
-    return renderBandIndices(r, {
-      band,
-      channels: mode === "rgb" ? [rgb.r, rgb.g, rgb.b] : null,
-    });
-  }
+  /** 当前渲染设置下要展示的波段索引（RGB 模式为三通道去重）；随渲染参数派生，
+   *  探针 mousemove 高频读取不再逐次重算（含 new Set 分配）。 */
+  const probeBands = $derived(raster ? renderBandIndices(raster, {
+    band,
+    channels: mode === "rgb" ? [rgb.r, rgb.g, rgb.b] : null,
+  }) : null);
 
   /** 按当前渲染模式产出 RGBA：单波段走色带，RGB 走三通道独立拉伸后合成。 */
   function renderCurrent(r) {
@@ -129,7 +128,7 @@
   function onMouseMove(event) {
     const px = pixelFromEvent(event);
     if (!px) return;
-    onProbe?.({ col: px.col, row: px.row, text: makeProbeText(raster, px.col, px.row, renderedBands(raster)) });
+    onProbe?.({ col: px.col, row: px.row, text: makeProbeText(raster, px.col, px.row, probeBands) });
   }
 
   /** 点击选中：点像素选中，再点同一像元取消，点其他像元切换。 */

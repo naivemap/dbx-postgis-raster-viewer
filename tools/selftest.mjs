@@ -776,6 +776,12 @@ check("renderCurrentToRGBA rgb 等价合成渲染",
   Array.from(rgbOut.data));
 check("renderCurrentToRGBA rgb 通道越界返回 null",
   renderCurrentToRGBA(rgbRaster, { mode: "rgb", rgb: { r: 0, g: 1, b: 9 } }), null);
+// custom 拉伸区间仅属于单波段：rgb 模式忽略 customRange，custom 自动回落 Min–Max
+check("renderCurrentToRGBA rgb 忽略 customRange 回落 Min–Max",
+  Array.from(renderCurrentToRGBA(rgbRaster, {
+    mode: "rgb", stretch: "custom", customRange: [0, 100], rgb: { r: 0, g: 1, b: 2 },
+  }).data),
+  Array.from(rgbOut.data));
 
 // ---------------------------------------------------------------- 业务无效值（哨兵值）
 
