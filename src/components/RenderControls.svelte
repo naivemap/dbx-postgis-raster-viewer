@@ -1,7 +1,7 @@
 <script>
   /**
-   * 渲染调整（仅单波段）：波段 / 色带（渐变色块）/ 拉伸 / 无效值。
-   * band/ramp/stretch/invalidValues 为双向绑定。
+   * 渲染调整：渲染模式 / 波段（单波段）/ RGB 通道（合成）/ 色带（仅单波段）/
+   * 拉伸 / 无效值。band/ramp/stretch/invalidValues/mode/rgbR/rgbG/rgbB 为双向绑定。
    * 波段 nodata 值只读展示（与解码层掩膜语义一致）；
    * 业务哨兵值（无效值）输入后与 nodata 一样渲染为透明。
    */
@@ -12,13 +12,25 @@
 
   let {
     raster = null,
+    mode = $bindable("single"),
     band = $bindable(0),
+    rgbR = $bindable(0),
+    rgbG = $bindable(1),
+    rgbB = $bindable(2),
     ramp = $bindable("gray"),
     stretch = $bindable("minmax"),
     invalidValues = $bindable(""), // 输入框源字符串
     invalidSet = null,             // Workbench 层解析好的哨兵值集合（计算用）
     customRange = null,
   } = $props();
+
+  const isRgb = $derived(mode === "rgb");
+
+  /** 切换渲染模式：自定义拉伸区间只属于单波段，切到 RGB 时回落到 Min–Max。 */
+  function onModeChange(event) {
+    mode = event.target.value;
+    if (mode === "rgb" && stretch === "custom") stretch = "minmax";
+  }
 
   /** 色带色块行：预设键 → i18n 标签键。 */
   const RAMP_LABELS = {
@@ -71,56 +83,93 @@
 
 <div class="render-controls">
   <label>
-    <span>{tr("band")}</span>
-    <select
-      value={String(band)}
-      onchange={(e) => (band = Number(e.target.value) || 0)}
-    >
-      {#each raster?.bands ?? [] as b}
-        <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
-      {/each}
+    <span>{tr("renderMode")}</span>
+    <select value={mode} onchange={onModeChange}>
+      <option value="single">{tr("modeSingle")}</option>
+      <option value="rgb">{tr("modeRgb")}</option>
     </select>
   </label>
-  <div class="ramp-row">
-    <span>{tr("ramp")}</span>
-    <div class="ramp-swatches">
-      {#each Object.keys(RAMPS) as key}
-        {@const label = tr(RAMP_LABELS[key] ?? key)}
-        <button
-          type="button"
-          class="swatch"
-          class:selected={ramp === key}
-          title={label}
-          aria-label={`${tr("ramp")}: ${label}`}
-          style:background={rampCssGradient(key)}
-          onclick={() => (ramp = key)}
-        ></button>
-      {/each}
+  {#if isRgb}
+    <!-- RGB 合成：三通道各选一个波段（允许重复绑定，同一波段即灰度） -->
+    <label>
+      <span>{tr("channelR")}</span>
+      <select value={String(rgbR)} onchange={(e) => (rgbR = Number(e.target.value) || 0)}>
+        {#each raster?.bands ?? [] as b}
+          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      <span>{tr("channelG")}</span>
+      <select value={String(rgbG)} onchange={(e) => (rgbG = Number(e.target.value) || 0)}>
+        {#each raster?.bands ?? [] as b}
+          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      <span>{tr("channelB")}</span>
+      <select value={String(rgbB)} onchange={(e) => (rgbB = Number(e.target.value) || 0)}>
+        {#each raster?.bands ?? [] as b}
+          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
+        {/each}
+      </select>
+    </label>
+  {:else}
+    <label>
+      <span>{tr("band")}</span>
+      <select
+        value={String(band)}
+        onchange={(e) => (band = Number(e.target.value) || 0)}
+      >
+        {#each raster?.bands ?? [] as b}
+          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
+        {/each}
+      </select>
+    </label>
+    <div class="ramp-row">
+      <span>{tr("ramp")}</span>
+      <div class="ramp-swatches">
+        {#each Object.keys(RAMPS) as key}
+          {@const label = tr(RAMP_LABELS[key] ?? key)}
+          <button
+            type="button"
+            class="swatch"
+            class:selected={ramp === key}
+            title={label}
+            aria-label={`${tr("ramp")}: ${label}`}
+            style:background={rampCssGradient(key)}
+            onclick={() => (ramp = key)}
+          ></button>
+        {/each}
+      </div>
     </div>
-  </div>
-  <div class="ramp-preview-wrap">
-    <canvas id="ramp-preview" bind:this={preview}></canvas>
-    <div class="ramp-range">
-      <span>{rangeLabels?.[0] ?? ""}</span>
-      <span>{rangeLabels?.[1] ?? ""}</span>
+    <div class="ramp-preview-wrap">
+      <canvas id="ramp-preview" bind:this={preview}></canvas>
+      <div class="ramp-range">
+        <span>{rangeLabels?.[0] ?? ""}</span>
+        <span>{rangeLabels?.[1] ?? ""}</span>
+      </div>
     </div>
-  </div>
+  {/if}
 
   <label>
     <span>{tr("stretch")}</span>
     <select value={stretch} onchange={(e) => (stretch = e.target.value)}>
       <option value="minmax">{tr("stretchMinMax")}</option>
       <option value="p2p98">{tr("stretchPercent")}</option>
-      {#if customRange}
+      {#if customRange && !isRgb}
         <option value="custom">{tr("stretchCustom")}</option>
       {/if}
     </select>
   </label>
 
-  <div class="readonly-row">
-    <span>{tr("bandNodata")}</span>
-    <span class="readonly-value">{nodataText}</span>
-  </div>
+  {#if !isRgb}
+    <div class="readonly-row">
+      <span>{tr("bandNodata")}</span>
+      <span class="readonly-value">{nodataText}</span>
+    </div>
+  {/if}
 
   <label>
     <span>{tr("invalidValues")}</span>

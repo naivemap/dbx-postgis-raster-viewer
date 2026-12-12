@@ -2,7 +2,7 @@
  * 工作台 / 输入页共享的纯函数（无 DOM、无响应式，供 Svelte 组件与单测复用）。
  */
 import { bandPercentile, pixelToWorld } from "./lib/wkb-raster.mjs";
-import { RAMPS } from "./lib/raster-render.mjs";
+import { RAMPS, renderBandToRGBA, renderCompositeToRGBA } from "./lib/raster-render.mjs";
 import { tr } from "./i18n.mjs";
 
 /** 紧凑数值格式：6 位有效数字，非有限值显示为 —。 */
@@ -111,9 +111,42 @@ export function datasetName(dataset, meta) {
   return `${dataset.column}[${dataset.rowIndex + 1}]`;
 }
 
-/** 当前渲染波段索引（clamp 到有效范围）。仅单波段渲染。 */
-export function renderBandIndices(raster, { band = 0 } = {}) {
-  return [Math.min(band, raster.numBands - 1)];
+/**
+ * 当前渲染波段索引（clamp 到有效范围并按序去重）。
+ * 单波段渲染返回 [band]；RGB 合成传入三通道索引，重复绑定（如 R=G=B）
+ * 只保留一个，避免探针读数重复展示同一波段值。
+ */
+export function renderBandIndices(raster, { band = 0, channels = null } = {}) {
+  const last = Math.max(0, raster.numBands - 1);
+  const clamp = (i) => Math.round(Math.min(Math.max(0, Number.isFinite(i) ? i : 0), last));
+  const picks = Array.isArray(channels) && channels.length > 0 ? channels : [band];
+  return [...new Set(picks.map(clamp))];
+}
+
+/**
+ * 按渲染模式产出 RGBA（预览与导出共用同一编排）：
+ * "single" 走单波段色带，"rgb" 走三通道合成（每通道各自拉伸）。
+ * 波段索引越界等无法渲染的情况返回 null，由调用方跳过。
+ */
+export function renderCurrentToRGBA(raster, options = {}) {
+  if (!raster) return null;
+  const {
+    mode = "single", band = 0, rgb = null, ramp,
+    stretch = "minmax", invalidSet = null, customRange = null,
+  } = options;
+  if (mode === "rgb") {
+    const picks = [rgb?.r ?? 0, rgb?.g ?? 1, rgb?.b ?? 2];
+    const channels = picks.map((i) => raster.bands[i]);
+    if (channels.some((b) => !b)) return null;
+    const ranges = channels.map((b) => stretchRange(b, stretch, invalidSet, customRange));
+    return renderCompositeToRGBA(raster, {
+      r: picks[0], g: picks[1], b: picks[2], ranges, invalidSet,
+    });
+  }
+  const bandData = raster.bands[band];
+  if (!bandData) return null;
+  const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
+  return renderBandToRGBA(raster, band, { min, max, ramp, invalidSet });
 }
 
 /** 探针读数行：坐标 + 波段值（行列号 1 基；bands 为渲染波段索引，缺省全波段）。 */
