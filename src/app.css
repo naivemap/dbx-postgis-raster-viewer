@@ -293,6 +293,40 @@ select {
 .meta-grid .k { font-size: 11px; line-height: 1.6; color: var(--pv-text); white-space: nowrap; }
 .meta-grid .v { font-size: 11px; line-height: 1.6; color: var(--pv-muted); font-variant-numeric: tabular-nums; word-break: break-all; text-align: right; }
 
+/* 折叠区开关：上下细分隔线夹住文字与箭头，数量以 pill 徽标展示 */
+.meta-toggle {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; padding: 4px 0;
+  background: none; border: 0; cursor: pointer;
+  font-size: 11px; line-height: 1.6; color: var(--pv-muted);
+  transition: color .12s ease;
+}
+.meta-toggle:hover { color: var(--pv-text); }
+.meta-toggle .ln { flex: 1 1 auto; height: 1px; background: var(--pv-border); }
+.meta-toggle .label { flex: none; white-space: nowrap; }
+.meta-count {
+  flex: none; min-width: 16px; padding: 0 5px; border-radius: 999px;
+  background: var(--pv-surface-strong); color: var(--pv-muted);
+  font-size: 10px; line-height: 16px; font-variant-numeric: tabular-nums; text-align: center;
+}
+.meta-caret { flex: none; transition: transform .15s ease; }
+.meta-caret.is-open { transform: rotate(180deg); }
+
+/* 开关 + 折叠区同包一层：内部无 gap，收起时不会在底部留下父级 gap 的 8px */
+.meta-more { display: flex; flex-direction: column; }
+
+/* 折叠区高度过渡：0fr → 1fr，展开/收起不跳变；内层 overflow 裁切内容 */
+.meta-collapse {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows .18s ease;
+}
+.meta-collapse.is-open { grid-template-rows: 1fr; }
+.meta-collapse-inner { overflow: hidden; min-height: 0; }
+.meta-collapse-inner .meta-grid { padding-top: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .meta-collapse, .meta-caret, .meta-toggle { transition: none; }
+}
+
 /* 渲染控件：两列网格（与元数据面板同风格）：标签列左对齐自适应，控件列 1fr 统一宽度 */
 .render-controls {
   display: grid; grid-template-columns: auto minmax(0, 1fr);
