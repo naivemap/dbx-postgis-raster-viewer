@@ -23,6 +23,7 @@ import {
 } from "../src/lib/raster-render.mjs";
 import {
   parseInvalidValues, stretchRange, renderBandIndices, renderCurrentToRGBA,
+  renderedBandIndices, RENDER_MODES,
 } from "../src/shared.mjs";
 import {
   sniffSpatialValue, analyzeResult, buildRasters, formatBytes, KIND,
@@ -782,6 +783,22 @@ check("renderCurrentToRGBA rgb 忽略 customRange 回落 Min–Max",
     mode: "rgb", stretch: "custom", customRange: [0, 100], rgb: { r: 0, g: 1, b: 2 },
   }).data),
   Array.from(rgbOut.data));
+
+// 描述符表：新增模式只需注册一项，编排层与调用方无需改分发逻辑
+for (const [name, spec] of Object.entries(RENDER_MODES)) {
+  check(`RENDER_MODES ${name} 描述符自洽`,
+    typeof spec.render === "function" && spec.channels === spec.picks({}).length, true);
+}
+check("renderCurrentToRGBA 未知模式返回 null",
+  renderCurrentToRGBA(rgbRaster, { mode: "nope" }), null);
+check("renderedBandIndices 单波段", renderedBandIndices(rgbRaster, { mode: "single", band: 1 }), [1]);
+check("renderedBandIndices RGB 去重",
+  renderedBandIndices(rgbRaster, { mode: "rgb", rgb: { r: 0, g: 0, b: 2 } }), [0, 2]);
+check("renderedBandIndices 缺省模式按单波段",
+  renderedBandIndices(rgbRaster, { band: 5 }), [2]);
+check("renderedBandIndices 未知模式返回 null",
+  renderedBandIndices(rgbRaster, { mode: "nope" }), null);
+check("renderedBandIndices 空栅格", renderedBandIndices(null), null);
 
 // ---------------------------------------------------------------- 业务无效值（哨兵值）
 

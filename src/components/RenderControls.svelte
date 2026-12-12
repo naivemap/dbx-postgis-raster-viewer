@@ -1,37 +1,41 @@
 <script>
   /**
-   * 渲染调整：渲染模式 / 波段（单波段）/ RGB 通道（合成）/ 色带（仅单波段）/
-   * 拉伸 / 无效值。band/ramp/stretch/invalidValues/mode/rgbR/rgbG/rgbB 为双向绑定。
+   * 渲染调整：渲染模式 + 各模式专属控件 + 拉伸 / 无效值。
+   *
+   * 状态由 Workbench 的单个渲染选项对象承载（options，原地改写），与 shared.mjs
+   * 的 RENDER_MODES 描述符一一对应。新增模式（如地形晕渲）的接入点只有两处：
+   * 1) MODE_OPTIONS 追加下拉项；2) 模板追加 `{:else if}` 分支放该模式专属控件。
+   *
    * nodata 值只读展示（与解码层掩膜语义一致）：单波段显示当前波段，RGB 模式
    * 三通道合并为一行（任一通道掩膜都会让像元透明），超出时截断、悬停 title 看全；
    * RGB 另在每个通道选择器下方标注该通道的拉伸区间（左 min、右 max，与单波段色带一致）。
    * 业务哨兵值（无效值）输入后与 nodata 一样渲染为透明。
    */
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { RAMPS, rampGradient } from "../lib/raster-render.mjs";
   import { tr } from "../i18n.mjs";
   import { fmt, stretchRange, rampCssGradient } from "../shared.mjs";
 
   let {
     raster = null,
-    mode = $bindable("single"),
-    band = $bindable(0),
-    rgbR = $bindable(0),
-    rgbG = $bindable(1),
-    rgbB = $bindable(2),
-    ramp = $bindable("gray"),
-    stretch = $bindable("minmax"),
-    invalidValues = $bindable(""), // 输入框源字符串
-    invalidSet = null,             // Workbench 层解析好的哨兵值集合（计算用）
-    customRange = null,
+    /** 渲染选项（原地改写）：mode / band / rgb / ramp / stretch / customRange / invalidValues */
+    options = {},
+    invalidSet = null,  // Workbench 层解析好的哨兵值集合（计算用）
   } = $props();
 
-  const isRgb = $derived(mode === "rgb");
+  /** 渲染模式下拉项：新增模式在此追加一项，并在模板中补一段该模式的控件分支。 */
+  const MODE_OPTIONS = [
+    { value: "single", label: "modeSingle" },
+    { value: "rgb", label: "modeRgb" },
+  ];
 
-  /** 切换渲染模式：自定义拉伸区间只属于单波段，切到 RGB 时回落到 Min–Max。 */
+  const isSingle = $derived(options.mode === "single");
+  const isRgb = $derived(options.mode === "rgb");
+
+  /** 切换渲染模式：自定义拉伸区间只属于单波段，切到其它模式时回落到 Min–Max。 */
   function onModeChange(event) {
-    mode = event.target.value;
-    if (mode === "rgb" && stretch === "custom") stretch = "minmax";
+    options.mode = event.target.value;
+    if (options.mode !== "single" && options.stretch === "custom") options.stretch = "minmax";
   }
 
   /** 色带色块行：预设键 → i18n 标签键。 */
@@ -45,15 +49,16 @@
 
   let preview = $state(null);
 
-  /** 哨兵值输入草稿：300ms 防抖后上抛父级，避免逐击键触发全图重渲染。 */
-  let invalidDraft = $state(invalidValues);
+  /** 哨兵值输入草稿：300ms 防抖后写回父级状态，避免逐击键触发全图重渲染。
+   *  仅取初值（此后输入框独占草稿），故用 untrack 显式声明不追踪该读取。 */
+  let invalidDraft = $state(untrack(() => options.invalidValues));
   let invalidTimer = null;
 
   function onInvalidInput(event) {
     invalidDraft = event.target.value;
     clearTimeout(invalidTimer);
     invalidTimer = setTimeout(() => {
-      invalidValues = invalidDraft;
+      options.invalidValues = invalidDraft;
     }, 300);
   }
 
@@ -61,7 +66,7 @@
 
   /** 当前波段的 nodata：掩膜生效时显示值，否则显示未设置（与 decodeRasterWkb 语义一致）。 */
   const nodataText = $derived.by(() => {
-    const bandData = raster?.bands?.[band];
+    const bandData = raster?.bands?.[options.band];
     if (!bandData) return "—";
     const active = !Number.isNaN(bandData.nodata) && (bandData.hasNodata || bandData.nodata !== 0);
     return active ? fmt(bandData.nodata) : tr("nodataNotSet");
@@ -69,9 +74,9 @@
 
   /** 当前波段在当前拉伸下的区间标注（色带预览条下方），哨兵值一并排除。 */
   const rangeLabels = $derived.by(() => {
-    const bandData = raster?.bands?.[band];
+    const bandData = raster?.bands?.[options.band];
     if (!bandData) return null;
-    const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
+    const { min, max } = stretchRange(bandData, options.stretch, invalidSet, options.customRange);
     return [fmt(min), fmt(max)];
   });
 
@@ -90,7 +95,7 @@
     return groups.map((group) => `${group.label} ${group.text}`).join(" · ");
   }
 
-  const rgbChannelParts = (project) => [rgbR, rgbG, rgbB].map((i, c) => {
+  const rgbChannelParts = (project) => [options.rgb.r, options.rgb.g, options.rgb.b].map((i, c) => {
     const b = raster?.bands?.[i];
     return b ? { label: "RGB"[c], text: project(b) } : null;
   }).filter(Boolean);
@@ -108,18 +113,18 @@
   /** 单通道拉伸区间（与渲染用的区间一致；custom 仅单波段，故不传 customRange）。 */
   function channelRange(index) {
     const b = raster?.bands?.[index];
-    return b ? stretchRange(b, stretch, invalidSet, null) : null;
+    return b ? stretchRange(b, options.stretch, invalidSet, null) : null;
   }
 
-  const rangeR = $derived(channelRange(rgbR));
-  const rangeG = $derived(channelRange(rgbG));
-  const rangeB = $derived(channelRange(rgbB));
+  const rangeR = $derived(channelRange(options.rgb.r));
+  const rangeG = $derived(channelRange(options.rgb.g));
+  const rangeB = $derived(channelRange(options.rgb.b));
 
   $effect(() => {
     if (!preview) return;
     preview.width = 256;
     preview.height = 1;
-    preview.getContext("2d").putImageData(new ImageData(rampGradient(ramp, 256), 256, 1), 0, 0);
+    preview.getContext("2d").putImageData(new ImageData(rampGradient(options.ramp, 256), 256, 1), 0, 0);
   });
 </script>
 
@@ -135,47 +140,20 @@
 <div class="render-controls">
   <label>
     <span>{tr("renderMode")}</span>
-    <select value={mode} onchange={onModeChange}>
-      <option value="single">{tr("modeSingle")}</option>
-      <option value="rgb">{tr("modeRgb")}</option>
+    <select value={options.mode} onchange={onModeChange}>
+      {#each MODE_OPTIONS as m}
+        <option value={m.value}>{tr(m.label)}</option>
+      {/each}
     </select>
   </label>
-  {#if isRgb}
-    <!-- RGB 合成：三通道各选一个波段（允许重复绑定，同一波段即灰度）；
-         每个选择器下方跟一条拉伸区间标注，左 min、右 max，与单波段色带一致 -->
-    <label>
-      <span>{tr("channelR")}</span>
-      <select value={String(rgbR)} onchange={(e) => (rgbR = Number(e.target.value) || 0)}>
-        {#each raster?.bands ?? [] as b}
-          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
-        {/each}
-      </select>
-    </label>
-    {@render channelRangeLine(rangeR)}
-    <label>
-      <span>{tr("channelG")}</span>
-      <select value={String(rgbG)} onchange={(e) => (rgbG = Number(e.target.value) || 0)}>
-        {#each raster?.bands ?? [] as b}
-          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
-        {/each}
-      </select>
-    </label>
-    {@render channelRangeLine(rangeG)}
-    <label>
-      <span>{tr("channelB")}</span>
-      <select value={String(rgbB)} onchange={(e) => (rgbB = Number(e.target.value) || 0)}>
-        {#each raster?.bands ?? [] as b}
-          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
-        {/each}
-      </select>
-    </label>
-    {@render channelRangeLine(rangeB)}
-  {:else}
+
+  {#if isSingle}
+    <!-- 单波段：波段 + 色带 + 色带预览（下方标注当前拉伸区间） -->
     <label>
       <span>{tr("band")}</span>
       <select
-        value={String(band)}
-        onchange={(e) => (band = Number(e.target.value) || 0)}
+        value={String(options.band)}
+        onchange={(e) => (options.band = Number(e.target.value) || 0)}
       >
         {#each raster?.bands ?? [] as b}
           <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
@@ -190,11 +168,11 @@
           <button
             type="button"
             class="swatch"
-            class:selected={ramp === key}
+            class:selected={options.ramp === key}
             title={label}
             aria-label={`${tr("ramp")}: ${label}`}
             style:background={rampCssGradient(key)}
-            onclick={() => (ramp = key)}
+            onclick={() => (options.ramp = key)}
           ></button>
         {/each}
       </div>
@@ -206,14 +184,44 @@
         <span>{rangeLabels?.[1] ?? ""}</span>
       </div>
     </div>
+  {:else if isRgb}
+    <!-- RGB 合成：三通道各选一个波段（允许重复绑定，同一波段即灰度）；
+         每个选择器下方跟一条拉伸区间标注，左 min、右 max，与单波段色带一致 -->
+    <label>
+      <span>{tr("channelR")}</span>
+      <select value={String(options.rgb.r)} onchange={(e) => (options.rgb.r = Number(e.target.value) || 0)}>
+        {#each raster?.bands ?? [] as b}
+          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
+        {/each}
+      </select>
+    </label>
+    {@render channelRangeLine(rangeR)}
+    <label>
+      <span>{tr("channelG")}</span>
+      <select value={String(options.rgb.g)} onchange={(e) => (options.rgb.g = Number(e.target.value) || 0)}>
+        {#each raster?.bands ?? [] as b}
+          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
+        {/each}
+      </select>
+    </label>
+    {@render channelRangeLine(rangeG)}
+    <label>
+      <span>{tr("channelB")}</span>
+      <select value={String(options.rgb.b)} onchange={(e) => (options.rgb.b = Number(e.target.value) || 0)}>
+        {#each raster?.bands ?? [] as b}
+          <option value={String(b.index)}>Band {b.index + 1} · {b.pixelType}</option>
+        {/each}
+      </select>
+    </label>
+    {@render channelRangeLine(rangeB)}
   {/if}
 
   <label>
     <span>{tr("stretch")}</span>
-    <select value={stretch} onchange={(e) => (stretch = e.target.value)}>
+    <select value={options.stretch} onchange={(e) => (options.stretch = e.target.value)}>
       <option value="minmax">{tr("stretchMinMax")}</option>
       <option value="p2p98">{tr("stretchPercent")}</option>
-      {#if customRange && !isRgb}
+      {#if options.customRange && isSingle}
         <option value="custom">{tr("stretchCustom")}</option>
       {/if}
     </select>
