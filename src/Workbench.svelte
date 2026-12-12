@@ -21,10 +21,9 @@
   import { overlayScrollbar } from "./lib/overlay-scrollbar.mjs";
   import { tr } from "./i18n.mjs";
   import {
-    makeProbeText, renderBandIndices, stripTrailingSemicolon,
-    datasetName, parseInvalidValues, stretchRange,
+    makeProbeText, renderedBandIndices, renderCurrentToRGBA, stripTrailingSemicolon,
+    datasetName, parseInvalidValues,
   } from "./shared.mjs";
-  import { renderBandToRGBA } from "./lib/raster-render.mjs";
   import {
     worldFileText, buildExportJson, buildStatsMarkdown, exportBaseName,
   } from "./lib/export.mjs";
@@ -45,11 +44,20 @@
   let dataset = $state(null);   // 当前选中数据集对象
   let raster = $state(null);    // decodeRasterWkb 输出；null = 未解码（过大或失败）
   let metaSource = $state(null); // 元数据面板数据源（解码输出或头部嗅探，字段同构）
-  let band = $state(0);
-  let ramp = $state("gray");
-  let stretch = $state("minmax");
-  let customRange = $state(null); // 直方图框选应用的拉伸区间 [lo, hi]；null = 未使用
-  let invalidValues = $state("");  // 业务哨兵值（逗号分隔），与 nodata 一样渲染为透明
+  /**
+   * 渲染选项（模式 + 各模式共享/私有参数），与 RENDER_MODES 描述符一一对应。
+   * 子组件原地改写本对象（$state 深层代理），新增模式（如地形晕渲）在此加字段，
+   * 例如 hillshade: { band: 0, azimuth: 315, altitude: 45, zFactor: 1 }。
+   */
+  let render = $state({
+    mode: "single",        // "single" 单波段色带 | "rgb" 三通道合成
+    band: 0,               // 单波段模式使用的波段
+    rgb: { r: 0, g: 1, b: 2 }, // RGB 模式三通道波段索引
+    ramp: "gray",
+    stretch: "minmax",
+    customRange: null,     // 直方图框选应用的拉伸区间 [lo, hi]；null = 未使用
+    invalidValues: "",     // 附加无效值（逗号分隔），与 nodata 一样渲染为透明
+  });
   let view = $state("image");   // "image" | "grid"
   let noticeMsg = $state(null);  // { text, danger }；danger=false 为成功提示，走右上角 toast 自动消失
   let noticeTimer = null;        // toast 自动消失计时器；每次更新前先清，防旧计时器误清新消息
@@ -62,10 +70,23 @@
   let decimals = $state(1);
   let gridView = $state(null);  // PixelGridView 实例（bind:this）
 
-  /** 探针读数行只显示当前渲染波段（仅单波段渲染）。 */
-  const probeBands = $derived(raster ? renderBandIndices(raster, { band }) : null);
+  /** RGB 三通道按当前栅格波段数 clamp（换数据集后旧索引可能越界）。 */
+  const rgb = $derived.by(() => {
+    const last = Math.max(0, (raster?.numBands ?? 1) - 1);
+    const clamp = (i) => Math.min(Math.max(0, Number.isFinite(i) ? Math.round(i) : 0), last);
+    return { r: clamp(render.rgb.r), g: clamp(render.rgb.g), b: clamp(render.rgb.b) };
+  });
   /** 哨兵值集合在顶层解析一次，各子组件（渲染/直方图/标注）共享，替代逐处 parseInvalidValues。 */
-  const invalidSet = $derived(parseInvalidValues(invalidValues));
+  const invalidSet = $derived(parseInvalidValues(render.invalidValues));
+  /** 渲染选项快照：影像、探针、导出共用（rgb 已 clamp、invalidSet 已解析）。 */
+  const renderOptions = $derived({
+    mode: render.mode, band: render.band, rgb, ramp: render.ramp,
+    stretch: render.stretch, customRange: render.customRange, invalidSet,
+  });
+  /** 探针读数行只显示当前渲染波段（单波段一个，RGB 三通道去重）。 */
+  const probeBands = $derived(renderedBandIndices(raster, renderOptions));
+  /** 直方图 / 统计面板跟随的波段：RGB 模式取 R 通道。 */
+  const statsBand = $derived(render.mode === "rgb" ? rgb.r : render.band);
   /** 探针行常驻视图底部；无读数时按当前页签展示对应提示。 */
   const probeDisplay = $derived(probeText || (view === "grid" ? tr("gridHint") : tr("probeHint")));
   const sourceInfo = $derived.by(() => {
@@ -147,9 +168,9 @@
     dataset = d;
     selectedCell = null;
     // 自定义拉伸属于上一份栅格的值域，切换数据集时复位
-    if (stretch === "custom") {
-      stretch = "minmax";
-      customRange = null;
+    if (render.stretch === "custom") {
+      render.stretch = "minmax";
+      render.customRange = null;
     }
 
     // 头部元数据由 buildRasters 嗅探携带：超预算的大栅格不解码，直接提示（元数据仍可展示）。
@@ -170,7 +191,13 @@
       return;
     }
     noticeMsg = null;
-    band = Math.min(band, raster.numBands - 1);
+    render.band = Math.min(render.band, raster.numBands - 1);
+    // RGB 通道默认取前三个波段；波段不足时全部指向 band 0（等效灰度）
+    render.rgb = {
+      r: 0,
+      g: raster.numBands >= 2 ? 1 : 0,
+      b: raster.numBands >= 3 ? 2 : 0,
+    };
     metaSource = raster;
   }
 
@@ -198,8 +225,8 @@
     if (!Array.isArray(range) || range.length !== 2) return;
     const [lo, hi] = range;
     if (!(hi > lo)) return;
-    customRange = [lo, hi];
-    stretch = "custom";
+    render.customRange = [lo, hi];
+    render.stretch = "custom";
   }
 
   // ---------------------------------------------------------------- 探针联动
@@ -254,7 +281,7 @@
     view = "grid";
     gridView?.scrollToCell(clampedCol, clampedRow);
     gridView?.setHighlight(clampedCol, clampedRow);
-    probeText = makeProbeText(r, clampedCol, clampedRow, renderBandIndices(r, { band }));
+    probeText = makeProbeText(r, clampedCol, clampedRow, probeBands);
   }
 
   // ---------------------------------------------------------------- 导出
@@ -268,19 +295,17 @@
   }
 
   /**
-   * 按当前波段/色带/拉伸渲染，经宿主原生保存对话框写入 PNG 与同名 .pngw 世界文件。
-   * 沙箱 iframe 无 allow-downloads，a[download] 会被静默丢弃——文件统一走
-   * fileTransfer 桥（beginSave → 分块 write → finish）。用户在对话框取消
-   * 属正常流程，静默返回；仅 Web/旧宿主（canSaveFile 已隐藏入口）的防御分支。
+   * 按当前渲染模式（单波段色带 / RGB 合成）渲染，经宿主原生保存对话框写入 PNG
+   * 与同名 .pngw 世界文件。沙箱 iframe 无 allow-downloads，a[download] 会被静默
+   * 丢弃——文件统一走 fileTransfer 桥（beginSave → 分块 write → finish）。
+   * 用户在对话框取消属正常流程，静默返回；仅 Web/旧宿主（canSaveFile 已隐藏入口）的防御分支。
    */
   async function savePng() {
     const r = raster;
     if (!r) return;
     try {
-      const bandData = r.bands[band];
-      if (!bandData) return;
-      const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
-      const out = renderBandToRGBA(r, band, { min, max, ramp, invalidSet });
+      const out = renderCurrentToRGBA(r, renderOptions);
+      if (!out) return;
       if (out.width > CANVAS_MAX_DIM || out.height > CANVAS_MAX_DIM) {
         setNotice(tr("savePngTooLarge", { width: out.width, height: out.height, limit: CANVAS_MAX_DIM }));
         return;
@@ -454,7 +479,7 @@
     <div class="wb-layout">
       <aside class="wb-panel">
         <div class="wb-panel-title">{tr("datasets")}</div>
-        <DatasetList {rasters} active={index} {ramp} onSelect={(i) => void selectDataset(i)} />
+        <DatasetList {rasters} active={index} ramp={render.ramp} onSelect={(i) => void selectDataset(i)} />
       </aside>
 
       <section class="wb-main wb-panel">
@@ -470,11 +495,7 @@
           <div class="view-pane" hidden={view !== "image"}>
             <ImageView
               {raster}
-              {band}
-              {ramp}
-              {stretch}
-              {customRange}
-              {invalidSet}
+              options={renderOptions}
               onProbe={onImageProbe}
               onProbeLeave={onImageProbeLeave}
               onPixelSelect={onImageSelect}
@@ -484,7 +505,7 @@
             <PixelGridView
               bind:this={gridView}
               {raster}
-              {band}
+              band={render.band}
               {decimals}
               active={view === "grid"}
               onCellHover={onGridHover}
@@ -529,15 +550,23 @@
         </section>
         <section>
           <div class="wb-panel-title">{tr("render")}</div>
-          <RenderControls {raster} bind:band bind:ramp bind:stretch bind:invalidValues {invalidSet} {customRange} />
+          <RenderControls {raster} options={render} {invalidSet} />
         </section>
         <section>
           <div class="wb-panel-title">{tr("histogram")}</div>
-          <Histogram {raster} {band} {invalidValues} {invalidSet} {stretch} {customRange} onApplyRange={applyStretchRange} />
+          <Histogram
+            {raster}
+            band={statsBand}
+            invalidValues={render.invalidValues}
+            {invalidSet}
+            stretch={render.stretch}
+            customRange={render.customRange}
+            onApplyRange={render.mode === "single" ? applyStretchRange : null}
+          />
         </section>
         <section>
           <div class="wb-panel-title">{tr("stats")}</div>
-          <BandStats {raster} {band} />
+          <BandStats {raster} band={statsBand} />
         </section>
       </aside>
     </div>

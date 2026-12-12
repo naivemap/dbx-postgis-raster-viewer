@@ -19,9 +19,12 @@ import {
   pixelToWorld,
 } from "../src/lib/wkb-raster.mjs";
 import {
-  renderBandToRGBA, RAMPS, sampleRamp, rampGradient,
+  renderBandToRGBA, renderCompositeToRGBA, RAMPS, sampleRamp, rampGradient,
 } from "../src/lib/raster-render.mjs";
-import { parseInvalidValues, stretchRange } from "../src/shared.mjs";
+import {
+  parseInvalidValues, stretchRange, renderBandIndices, renderCurrentToRGBA,
+  renderedBandIndices, RENDER_MODES,
+} from "../src/shared.mjs";
 import {
   sniffSpatialValue, analyzeResult, buildRasters, formatBytes, KIND,
 } from "../src/lib/analyze.mjs";
@@ -696,6 +699,106 @@ check("rampGradient 长度", grad.length, 256 * 4);
 check("rampGradient 起点色", Array.from(grad.slice(0, 4)), [68, 1, 84, 255]);
 check("rampGradient 终点色", Array.from(grad.slice(255 * 4)), [253, 231, 37, 255]);
 check("rampGradient 单样本", Array.from(rampGradient(RAMPS.turbo, 1)), [48, 18, 59, 255]);
+
+// ---------------------------------------------------------------- RGB 合成渲染
+
+const rgbRaster = decodeRasterWkb(buildWkbRaster({
+  width: 2,
+  height: 2,
+  bands: [
+    { pixelType: "8BUI", values: [0, 255, 0, 255] },
+    { pixelType: "8BUI", values: [255, 0, 255, 0] },
+    { pixelType: "8BUI", values: [0, 0, 255, 255] },
+  ],
+}));
+const rgbOut = renderCompositeToRGBA(rgbRaster, { r: 0, g: 1, b: 2 });
+check("RGB 合成 像元0", Array.from(rgbOut.data.slice(0, 4)), [0, 255, 0, 255]);
+check("RGB 合成 像元1", Array.from(rgbOut.data.slice(4, 8)), [255, 0, 0, 255]);
+check("RGB 合成 像元2", Array.from(rgbOut.data.slice(8, 12)), [0, 255, 255, 255]);
+check("RGB 合成 像元3", Array.from(rgbOut.data.slice(12, 16)), [255, 0, 255, 255]);
+
+// 通道独立拉伸：只给 R 通道指定区间，G/B 回落各自波段统计区间
+const stretchRaster = decodeRasterWkb(buildWkbRaster({
+  width: 2,
+  height: 1,
+  bands: [
+    { pixelType: "8BUI", values: [50, 150] },
+    { pixelType: "8BUI", values: [0, 200] },
+    { pixelType: "8BUI", values: [200, 0] },
+  ],
+}));
+const stretchedRgb = renderCompositeToRGBA(stretchRaster, {
+  r: 0, g: 1, b: 2, ranges: [{ min: 100, max: 200 }],
+});
+check("RGB 通道区间 下溢透明以外的钳位", Array.from(stretchedRgb.data.slice(0, 4)), [0, 0, 255, 255]);
+check("RGB 通道区间 中点取整", Array.from(stretchedRgb.data.slice(4, 8)), [128, 255, 0, 255]);
+
+// 重复绑定同一波段（R=G=B）等价于单波段灰度
+const monoComposite = renderCompositeToRGBA(renderRaster, { r: 0, g: 0, b: 0 });
+check("RGB 重复通道等价灰度", Array.from(monoComposite.data), Array.from(renderBandToRGBA(renderRaster, 0).data));
+
+// 任一通道无效（nodata → NaN）即整像元透明
+const nodataOneChannel = decodeRasterWkb(buildWkbRaster({
+  width: 2,
+  height: 1,
+  bands: [
+    { pixelType: "8BUI", values: [10, 10] },
+    { pixelType: "8BUI", hasNodata: true, nodata: 0, values: [0, 10] },
+    { pixelType: "8BUI", values: [10, 10] },
+  ],
+}));
+const nodataComposite = renderCompositeToRGBA(nodataOneChannel, { r: 0, g: 1, b: 2 });
+check("RGB 单通道 nodata → 整像元透明", Array.from(nodataComposite.data.slice(0, 4)), [0, 0, 0, 0]);
+check("RGB 其余像元不透明", nodataComposite.data[7], 255);
+
+// 业务哨兵值同样按「任一通道命中即透明」处理
+const sentinelComposite = renderCompositeToRGBA(nodataOneChannel, {
+  r: 0, g: 1, b: 2, invalidSet: new Set([10]),
+});
+check("RGB 哨兵值命中整像元透明", sentinelComposite.data[3], 0);
+check("RGB 哨兵值 数组入参等价", Array.from(renderCompositeToRGBA(nodataOneChannel, {
+  r: 0, g: 1, b: 2, invalidSet: [10],
+}).data), Array.from(sentinelComposite.data));
+
+throws("RGB 通道波段越界", () => renderCompositeToRGBA(rgbRaster, { r: 0, g: 1, b: 9 }), "波段不存在");
+
+// ---------------------------------------------------------------- 渲染模式编排
+
+check("renderBandIndices 单波段越界 clamp", renderBandIndices(rgbRaster, { band: 5 }), [2]);
+check("renderBandIndices RGB 去重", renderBandIndices(rgbRaster, { channels: [0, 0, 1] }), [0, 1]);
+check("renderBandIndices RGB clamp", renderBandIndices(rgbRaster, { channels: [1, 7, -3] }), [1, 2, 0]);
+
+check("renderCurrentToRGBA 空栅格", renderCurrentToRGBA(null), null);
+check("renderCurrentToRGBA single 等价单波段渲染",
+  Array.from(renderCurrentToRGBA(renderRaster, { mode: "single", band: 0, ramp: "viridis" }).data),
+  Array.from(renderBandToRGBA(renderRaster, 0, { ramp: "viridis" }).data));
+check("renderCurrentToRGBA rgb 等价合成渲染",
+  Array.from(renderCurrentToRGBA(rgbRaster, { mode: "rgb", rgb: { r: 0, g: 1, b: 2 } }).data),
+  Array.from(rgbOut.data));
+check("renderCurrentToRGBA rgb 通道越界返回 null",
+  renderCurrentToRGBA(rgbRaster, { mode: "rgb", rgb: { r: 0, g: 1, b: 9 } }), null);
+// custom 拉伸区间仅属于单波段：rgb 模式忽略 customRange，custom 自动回落 Min–Max
+check("renderCurrentToRGBA rgb 忽略 customRange 回落 Min–Max",
+  Array.from(renderCurrentToRGBA(rgbRaster, {
+    mode: "rgb", stretch: "custom", customRange: [0, 100], rgb: { r: 0, g: 1, b: 2 },
+  }).data),
+  Array.from(rgbOut.data));
+
+// 描述符表：新增模式只需注册一项，编排层与调用方无需改分发逻辑
+for (const [name, spec] of Object.entries(RENDER_MODES)) {
+  check(`RENDER_MODES ${name} 描述符自洽`,
+    typeof spec.render === "function" && spec.channels === spec.picks({}).length, true);
+}
+check("renderCurrentToRGBA 未知模式返回 null",
+  renderCurrentToRGBA(rgbRaster, { mode: "nope" }), null);
+check("renderedBandIndices 单波段", renderedBandIndices(rgbRaster, { mode: "single", band: 1 }), [1]);
+check("renderedBandIndices RGB 去重",
+  renderedBandIndices(rgbRaster, { mode: "rgb", rgb: { r: 0, g: 0, b: 2 } }), [0, 2]);
+check("renderedBandIndices 缺省模式按单波段",
+  renderedBandIndices(rgbRaster, { band: 5 }), [2]);
+check("renderedBandIndices 未知模式返回 null",
+  renderedBandIndices(rgbRaster, { mode: "nope" }), null);
+check("renderedBandIndices 空栅格", renderedBandIndices(null), null);
 
 // ---------------------------------------------------------------- 业务无效值（哨兵值）
 

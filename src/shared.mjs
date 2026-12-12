@@ -2,7 +2,7 @@
  * 工作台 / 输入页共享的纯函数（无 DOM、无响应式，供 Svelte 组件与单测复用）。
  */
 import { bandPercentile, pixelToWorld } from "./lib/wkb-raster.mjs";
-import { RAMPS } from "./lib/raster-render.mjs";
+import { RAMPS, renderBandToRGBA, renderCompositeToRGBA } from "./lib/raster-render.mjs";
 import { tr } from "./i18n.mjs";
 
 /** 紧凑数值格式：6 位有效数字，非有限值显示为 —。 */
@@ -111,9 +111,84 @@ export function datasetName(dataset, meta) {
   return `${dataset.column}[${dataset.rowIndex + 1}]`;
 }
 
-/** 当前渲染波段索引（clamp 到有效范围）。仅单波段渲染。 */
-export function renderBandIndices(raster, { band = 0 } = {}) {
-  return [Math.min(band, raster.numBands - 1)];
+/**
+ * 当前渲染波段索引（clamp 到有效范围并按序去重）。
+ * 单波段渲染返回 [band]；RGB 合成传入三通道索引，重复绑定（如 R=G=B）
+ * 只保留一个，避免探针读数重复展示同一波段值。
+ */
+export function renderBandIndices(raster, { band = 0, channels = null } = {}) {
+  const last = Math.max(0, raster.numBands - 1);
+  const clamp = (i) => Math.round(Math.min(Math.max(0, Number.isFinite(i) ? i : 0), last));
+  const picks = Array.isArray(channels) && channels.length > 0 ? channels : [band];
+  return [...new Set(picks.map(clamp))];
+}
+
+/** 单波段模式的通道取法：一个波段。 */
+const pickSingle = (options) => [options.band ?? 0];
+/** RGB 模式的通道取法：三通道（允许重复绑定）。 */
+const pickRgb = (options) => [options.rgb?.r ?? 0, options.rgb?.g ?? 1, options.rgb?.b ?? 2];
+
+/**
+ * 渲染模式描述符表（新增模式的唯一注册点）。
+ *
+ * 新增模式（如地形晕渲）只需在此追加一项并实现纯渲染函数，
+ * renderCurrentToRGBA / renderedBandIndices 即自动支持，调用方（影像视图、
+ * 导出、控件）无需改动分发逻辑；控件层再补一段该模式专属的选项 UI。
+ *
+ * - channels: 该模式消耗的波段通道数（探针据此展示对应波段的像元值）
+ * - picks: 选项 → 参与渲染的波段索引数组（长度等于 channels）
+ * - render: (raster, options) → RGBA；波段缺失等无法渲染时返回 null
+ */
+export const RENDER_MODES = {
+  single: {
+    channels: 1,
+    picks: pickSingle,
+    render(raster, options) {
+      const bandIndex = options.band ?? 0;
+      const bandData = raster.bands[bandIndex];
+      if (!bandData) return null;
+      const { min, max } = stretchRange(bandData, options.stretch, options.invalidSet, options.customRange);
+      return renderBandToRGBA(raster, bandIndex, {
+        min, max, ramp: options.ramp, invalidSet: options.invalidSet,
+      });
+    },
+  },
+  rgb: {
+    channels: 3,
+    picks: pickRgb,
+    render(raster, options) {
+      const picks = pickRgb(options);
+      const channels = picks.map((i) => raster.bands[i]);
+      if (channels.some((b) => !b)) return null;
+      // custom 拉伸区间仅属于单波段模式；RGB 各通道独立拉伸，显式忽略 customRange
+      //（stretch === "custom" 时 stretchRange 内部自动回落 Min–Max，与 UI 层回落一致）
+      const ranges = channels.map((b) => stretchRange(b, options.stretch, options.invalidSet, null));
+      return renderCompositeToRGBA(raster, {
+        r: picks[0], g: picks[1], b: picks[2], ranges, invalidSet: options.invalidSet,
+      });
+    },
+  },
+};
+
+/**
+ * 按渲染模式产出 RGBA（预览与导出共用同一编排）。
+ * 模式由 RENDER_MODES 查表分发，未知模式或波段越界返回 null，由调用方跳过。
+ */
+export function renderCurrentToRGBA(raster, options = {}) {
+  if (!raster) return null;
+  const spec = RENDER_MODES[options.mode ?? "single"];
+  return spec ? spec.render(raster, options) : null;
+}
+
+/**
+ * 当前渲染模式下参与渲染的波段索引（clamp 到有效范围并按序去重）：
+ * 探针读数与控件标注共用，取值规则由各模式描述符的 picks 决定。
+ */
+export function renderedBandIndices(raster, options = {}) {
+  if (!raster) return null;
+  const spec = RENDER_MODES[options.mode ?? "single"];
+  if (!spec) return null;
+  return renderBandIndices(raster, { channels: spec.picks(options) });
 }
 
 /** 探针读数行：坐标 + 波段值（行列号 1 基；bands 为渲染波段索引，缺省全波段）。 */

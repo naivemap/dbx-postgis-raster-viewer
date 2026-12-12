@@ -1,23 +1,21 @@
 <script>
   /**
-   * 影像视图（单波段）：画布按栅格长宽比等比缩放铺满预览区（小图放大、大图缩小均适配）。
+   * 影像视图：画布按栅格长宽比等比缩放铺满预览区（小图放大、大图缩小均适配）。
+   * 渲染交由 shared.mjs 按 RENDER_MODES 描述符分发（单波段色带 / RGB 合成 / 未来
+   * 新增模式），本组件只负责落 canvas —— 新增渲染模式无需改动这里。
    * 探针（mousemove）读取像元值经 onProbe 上抛，mouseleave 经 onProbeLeave 复位。
    * 点击选中像元：DOM overlay 高亮标记（不触发重渲染），再点同一像元取消；
    * 选中经 onPixelSelect 上抛（null = 取消选中），波段/色带/拉伸变化保留选中。
-   * 业务哨兵值（invalidSet，Workbench 层解析好的集合）与 nodata 一样渲染为透明。
+   * options 内的 invalidSet（Workbench 层解析好的集合）与 nodata 一样渲染为透明。
    */
   import { onMount } from "svelte";
-  import { renderBandToRGBA } from "../lib/raster-render.mjs";
-  import { stretchRange, makeProbeText, renderBandIndices } from "../shared.mjs";
+  import { makeProbeText, renderedBandIndices, renderCurrentToRGBA } from "../shared.mjs";
   import { overlayScrollbar } from "../lib/overlay-scrollbar.mjs";
 
   let {
     raster = null,
-    band = 0,
-    ramp = "gray",
-    stretch = "minmax",
-    customRange = null,
-    invalidSet = null,  // Workbench 层解析一次的业务哨兵值集合
+    /** 渲染选项：mode / band / rgb / ramp / stretch / customRange / invalidSet */
+    options = {},
     onProbe,
     onProbeLeave,
     onPixelSelect,
@@ -53,6 +51,10 @@
     return () => observer.disconnect();
   });
 
+  /** 当前渲染设置下要展示的波段索引（RGB 模式为三通道去重）；随渲染选项派生，
+   *  探针 mousemove 高频读取不再逐次重算（含 new Set 分配）。 */
+  const probeBands = $derived(renderedBandIndices(raster, options));
+
   function renderImage() {
     const r = raster;
     if (!r) {
@@ -65,10 +67,8 @@
       return;
     }
     if (!canvas) return;
-    const bandData = r.bands[renderBandIndices(r, { band })[0]];
-    if (!bandData) return;
-    const { min, max } = stretchRange(bandData, stretch, invalidSet, customRange);
-    const out = renderBandToRGBA(r, band, { min, max, ramp, invalidSet });
+    const out = renderCurrentToRGBA(r, options);
+    if (!out) return;
     canvas.width = out.width;
     canvas.height = out.height;
     canvas.getContext("2d").putImageData(new ImageData(out.data, out.width, out.height), 0, 0);
@@ -116,7 +116,7 @@
   function onMouseMove(event) {
     const px = pixelFromEvent(event);
     if (!px) return;
-    onProbe?.({ col: px.col, row: px.row, text: makeProbeText(raster, px.col, px.row, renderBandIndices(raster, { band })) });
+    onProbe?.({ col: px.col, row: px.row, text: makeProbeText(raster, px.col, px.row, probeBands) });
   }
 
   /** 点击选中：点像素选中，再点同一像元取消，点其他像元切换。 */

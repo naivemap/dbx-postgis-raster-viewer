@@ -1,10 +1,10 @@
 /**
- * 栅格渲染（单波段灰度 / 色带）。
+ * 栅格渲染（单波段灰度 / 色带 / 多波段 RGB 合成）。
  *
  * 核心是纯函数 —— 只产出 RGBA 字节数组，不触碰 DOM，因此可以在 Node
  * 单测里直接断言；浏览器端再落位到 canvas。
  * 无效像元（nodata / NaN / 业务哨兵值）输出完全透明（alpha=0），
- * 由画布背景衬出白色。
+ * 由画布背景衬出白色；RGB 合成时任一通道无效即整像元透明。
  */
 
 /**
@@ -161,6 +161,67 @@ export function renderBandToRGBA(raster, bandIndex, options = {}) {
     } else {
       sampleRampInto(stops, normalize(v, min, max), out, o);
     }
+    out[o + 3] = 255;
+  }
+  return { width, height, data: out };
+}
+
+/**
+ * 多波段合成渲染（RGB）：三个通道各取一个波段，各自归一化后写入 RGBA。
+ *
+ * 通道索引允许重复（单波段可 R=G=B 当作灰度用）；任一通道在该像元无效
+ * （NaN / nodata / 业务哨兵值）即整像元透明 —— nodata 掩膜在解码层已按
+ * 波段各自转为 NaN，故「任一无效」天然成立。
+ *
+ * @param {object} raster decodeRasterWkb 的输出
+ * @param {object} [options]
+ * @param {number} [options.r] R 通道波段序号（0 起），缺省 0
+ * @param {number} [options.g] G 通道波段序号，缺省 1
+ * @param {number} [options.b] B 通道波段序号，缺省 2
+ * @param {Array<{min:number,max:number}>} [options.ranges] 按 r,g,b 顺序的每通道拉伸区间，缺省用各波段统计区间
+ * @param {Set<number>|number[]} [options.invalidSet] 业务哨兵值集合，命中视同 NaN
+ * @returns {{width:number,height:number,data:Uint8ClampedArray}}
+ */
+export function renderCompositeToRGBA(raster, options = {}) {
+  const picks = [options.r ?? 0, options.g ?? 1, options.b ?? 2];
+  const bands = picks.map((index) => {
+    const band = raster?.bands?.[index];
+    if (!band) throw new Error(`波段不存在：${index}`);
+    return band;
+  });
+  const ranges = Array.isArray(options.ranges) ? options.ranges : [];
+  const mins = [0, 1, 2].map((c) => (Number.isFinite(ranges[c]?.min) ? ranges[c].min : bands[c].stats.min));
+  const maxs = [0, 1, 2].map((c) => (Number.isFinite(ranges[c]?.max) ? ranges[c].max : bands[c].stats.max));
+  const invalidSet = options.invalidSet instanceof Set
+    ? options.invalidSet
+    : (options.invalidSet ? new Set(options.invalidSet) : null);
+  const { width, height } = raster;
+  const count = width * height;
+  const out = new Uint8ClampedArray(count * 4);
+  const valuesR = bands[0].values;
+  const valuesG = bands[1].values;
+  const valuesB = bands[2].values;
+  // 热路径：零中间分配，三通道逐像元直接写入 out。拉伸区间在循环内为常量，
+  // 预计算 span 消除逐像元重复的 max−min 与 normalize 函数调用；运算顺序
+  // (v − min) / span * 255 与 normalize 完全一致，保证逐字节等价（round 边界
+  // 如 127.5 不受影响）。越界值不显式钳位 —— Uint8ClampedArray 写入时自带
+  // 钳位，与 normalize 的 [0,1] 钳位语义等价；span<=0 输出中灰 128。
+  const minR = mins[0];
+  const minG = mins[1];
+  const minB = mins[2];
+  const spanR = maxs[0] - minR;
+  const spanG = maxs[1] - minG;
+  const spanB = maxs[2] - minB;
+  for (let i = 0; i < count; i += 1) {
+    const r = valuesR[i];
+    const g = valuesG[i];
+    const b = valuesB[i];
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) continue; // 任一通道无效 → 整像元透明
+    if (invalidSet && (invalidSet.has(r) || invalidSet.has(g) || invalidSet.has(b))) continue;
+    const o = i * 4;
+    out[o] = spanR > 0 ? Math.round((r - minR) / spanR * 255) : 128;
+    out[o + 1] = spanG > 0 ? Math.round((g - minG) / spanG * 255) : 128;
+    out[o + 2] = spanB > 0 ? Math.round((b - minB) / spanB * 255) : 128;
     out[o + 3] = 255;
   }
   return { width, height, data: out };
