@@ -348,6 +348,13 @@ select {
 .render-controls .readonly-value {
   text-align: right; color: var(--pv-muted); font-variant-numeric: tabular-nums;
 }
+/* 多波段只读值：逐通道一行右对齐，避免并排一行撑破侧栏 */
+.render-controls .readonly-value.stacked {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+}
+.render-controls .readonly-value .line {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* 色带：渐变色块选择（.ramp-row 子项直接参与渲染控件网格） */
 .ramp-row { display: contents; }
@@ -373,6 +380,8 @@ select {
   font-variant-numeric: tabular-nums; color: var(--pv-muted);
 }
 .ramp-range span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* RGB 通道选择器下方的拉伸区间：落在控件列，向上收紧间距与所属选择器成组 */
+.channel-range { grid-column: 2; margin-top: -3px; }
 
 /* 波段统计表（转置布局：统计项为行、波段为列）：横向滚动限制在表格区域内，避免撑破整个右栏 */
 .stats-scroll { overflow-x: auto; }
